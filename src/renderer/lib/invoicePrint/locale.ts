@@ -1,7 +1,10 @@
-import { format } from 'date-fns';
-import { formatDisplayDate, parseStoredDate } from '@/lib/displayDate';
+import {
+  getLocalizedDisplayDateParts,
+  type DisplayDateLocale,
+  type LocalizedDisplayDateParts,
+} from '@/lib/displayDate';
 
-export type InvoicePrintLocale = 'en' | 'ur';
+export type InvoicePrintLocale = DisplayDateLocale;
 
 export interface InvoicePrintLabels {
   quotationBanner: string;
@@ -205,73 +208,23 @@ export const getInvoicePrintLabels = (
   return merged;
 };
 
-const URDU_MONTHS = [
-  'جنوری',
-  'فروری',
-  'مارچ',
-  'اپریل',
-  'مئی',
-  'جون',
-  'جولائی',
-  'اگست',
-  'ستمبر',
-  'اکتوبر',
-  'نومبر',
-  'دسمبر',
-] as const;
-
-export interface InvoicePrintDateParts {
-  day: number;
-  month: string;
-  year: number;
-  /** the app-wide display date when locale is en */
-  formatted: string;
-}
+export type InvoicePrintDateParts = LocalizedDisplayDateParts;
 
 /** structured parts so Urdu UI can LTR-isolate day/year and avoid bidi reorder */
 export const getInvoicePrintDateParts = (
   value: string | Date,
   locale: InvoicePrintLocale,
-): InvoicePrintDateParts | null => {
-  // parseStoredDate, not new Date(): a bare 'YYYY-MM-DD' would be read as UTC
-  // midnight and print a day earlier west of UTC
-  const date = parseStoredDate(value);
-  if (!date) {
-    return null;
-  }
-
-  if (locale !== 'ur') {
-    return {
-      day: date.getDate(),
-      month: format(date, 'MMM'),
-      year: date.getFullYear(),
-      formatted: formatDisplayDate(date),
-    };
-  }
-
-  return {
-    day: date.getDate(),
-    month: URDU_MONTHS[date.getMonth()],
-    year: date.getFullYear(),
-    formatted: `${date.getDate()} ${
-      URDU_MONTHS[date.getMonth()]
-    } ${date.getFullYear()}`,
-  };
-};
+): InvoicePrintDateParts | null => getLocalizedDisplayDateParts(value, locale);
 
 /** Gregorian day + Urdu month name + year, Western digits */
 export const formatInvoicePrintDate = (
   value: string | Date,
   locale: InvoicePrintLocale,
 ): string => {
-  const parts = getInvoicePrintDateParts(value, locale);
-  if (!parts) {
-    return String(value);
-  }
-  if (locale !== 'ur') {
-    return parts.formatted;
-  }
-  return `${parts.day} ${parts.month} ${parts.year}`;
+  const parts = getLocalizedDisplayDateParts(value, locale);
+  // unparseable input stays visible as String(value), same as before the lift
+  if (!parts) return String(value);
+  return parts.formatted;
 };
 
 /** prefer localized string when locale is Urdu and Urdu value is non-empty */

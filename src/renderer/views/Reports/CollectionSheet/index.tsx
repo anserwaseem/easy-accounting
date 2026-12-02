@@ -29,7 +29,7 @@ import {
 } from '@/renderer/lib/reportExport';
 import { cn } from '@/renderer/lib/utils';
 import { toast } from '@/renderer/shad/ui/use-toast';
-import { formatDisplayDate } from '@/lib/displayDate';
+import { formatLocalizedDisplayDate } from '@/lib/displayDate';
 import { printStyles } from '../components/printStyles';
 import { CollectionSheetTable } from './CollectionSheetTable';
 import { CollectionSheetGuideDialog } from './CollectionSheetGuideDialog';
@@ -42,6 +42,7 @@ import {
   collectionSheetTotals,
   collectionSheetTourTotals,
   collectionSheetUntouredTotal,
+  formatBillDate,
   tourColumnHeader,
   type CollectionSheetLanguage,
   type CollectionSheetRow,
@@ -87,9 +88,15 @@ interface LanguageToggleProps {
   onChange: (language: CollectionSheetLanguage) => void;
 }
 
-const dateLabel = (range: { from?: Date; to?: Date } | undefined): string => {
+const dateLabel = (
+  range: { from?: Date; to?: Date } | undefined,
+  language: CollectionSheetLanguage,
+): string => {
   if (!range?.from || !range?.to) return '';
-  return `${formatDisplayDate(range.from)} - ${formatDisplayDate(range.to)}`;
+  return `${formatLocalizedDisplayDate(
+    range.from,
+    language,
+  )} - ${formatLocalizedDisplayDate(range.to, language)}`;
 };
 
 const LanguageToggle: React.FC<LanguageToggleProps> = ({
@@ -149,7 +156,7 @@ const CollectionSheetPage: React.FC = () => {
   const [guideOpen, setGuideOpen] = useState(false);
 
   const headers = collectionSheetHeaders(language);
-  const period = dateLabel(dateRange);
+  const period = dateLabel(dateRange, language);
   const headName =
     language === 'ur'
       ? trim(selectedHead?.nameUrdu ?? '') || selectedHead?.name || ''
@@ -172,14 +179,14 @@ const CollectionSheetPage: React.FC = () => {
       { id: 'balance', label: headers.balance },
       ...tours.map((tour) => ({
         id: `tour_${tour.id}`,
-        label: `${headers.tours}: ${tourColumnHeader(tour)}`,
+        label: `${headers.tours}: ${tourColumnHeader(tour, language)}`,
       })),
       ...(showUntoured ? [{ id: 'untoured', label: headers.untoured }] : []),
       { id: 'collection', label: headers.collection },
       { id: 'difference', label: headers.difference },
       { id: 'remaining', label: headers.remaining },
     ],
-    [headers, tours, showUntoured],
+    [headers, tours, showUntoured, language],
   );
   const collectionSheetColumnIds = useMemo(
     () => collectionSheetColumnSpecs.map((column) => column.id),
@@ -299,13 +306,19 @@ const CollectionSheetPage: React.FC = () => {
             ? [
                 {
                   key: tourExportKey(tour.id),
-                  header: `${headers.tours}: ${tourColumnHeader(tour)}`,
+                  header: `${headers.tours}: ${tourColumnHeader(
+                    tour,
+                    language,
+                  )}`,
                   format: 'currency' as const,
                   width: 16,
                 },
                 {
                   key: tourBalanceExportKey(tour.id),
-                  header: `${headers.tourBalance}: ${tourColumnHeader(tour)}`,
+                  header: `${headers.tourBalance}: ${tourColumnHeader(
+                    tour,
+                    language,
+                  )}`,
                   format: 'currency' as const,
                   width: 14,
                 },
@@ -360,7 +373,7 @@ const CollectionSheetPage: React.FC = () => {
         balance: row.balance,
         collection: '',
         billNumber: row.billNumber,
-        billDate: row.billDate,
+        billDate: row.billDate ? formatBillDate(row.billDate, language) : '',
         billPercentage: collectionSheetDiscountText(row.discountPortions),
         difference: '',
         remaining: '',
@@ -388,6 +401,7 @@ const CollectionSheetPage: React.FC = () => {
     canExport,
     dateRange,
     headers,
+    language,
     rows,
     selectedHead?.name,
     showUntoured,
