@@ -3,6 +3,10 @@ import {
   formatDisplayDateTime,
   formatDisplayDayMonth,
   formatDisplayTime,
+  formatLocalizedDisplayDate,
+  formatLocalizedDisplayDayMonth,
+  getLocalizedDisplayDateParts,
+  buildLocalizedDateHtml,
   displayDateTitle,
   parseStoredDate,
 } from '../displayDate';
@@ -126,5 +130,45 @@ describe('displayDateTitle', () => {
     expect(displayDateTitle(undefined)).toBeUndefined();
     expect(displayDateTitle('')).toBeUndefined();
     expect(displayDateTitle('not a date')).toBeUndefined();
+  });
+});
+
+describe('formatLocalizedDisplayDate', () => {
+  it('keeps the English app-wide format', () => {
+    expect(formatLocalizedDisplayDate('2026-02-03', 'en')).toBe('03 Feb, 2026');
+  });
+
+  it('formats Urdu with Gregorian day and Urdu month name', () => {
+    // local Date avoids UTC offset shifting the calendar day
+    expect(formatLocalizedDisplayDate(new Date(2026, 8, 3), 'ur')).toBe(
+      '3 ستمبر 2026',
+    );
+  });
+
+  it('splits Urdu parts so UI can LTR-isolate day/year', () => {
+    expect(getLocalizedDisplayDateParts(new Date(2026, 8, 3), 'ur')).toEqual({
+      day: 3,
+      month: 'ستمبر',
+      year: 2026,
+      formatted: '3 ستمبر 2026',
+    });
+  });
+
+  it('keeps an unparseable value visible', () => {
+    expect(formatLocalizedDisplayDate('not a date', 'ur')).toBe('not a date');
+  });
+
+  it('formats compact Urdu day-month for tour headers', () => {
+    expect(formatLocalizedDisplayDayMonth(new Date(2026, 8, 3), 'ur')).toBe(
+      '3 ستمبر',
+    );
+    expect(formatLocalizedDisplayDayMonth('2026-02-03', 'en')).toBe('03 Feb');
+  });
+
+  it('builds Urdu print HTML with LTR-isolated day and year', () => {
+    const html = buildLocalizedDateHtml(new Date(2026, 0, 4), 'ur', (s) => s);
+    expect(html).toBe(
+      '<span dir="ltr">4</span> جنوری <span dir="ltr">2026</span>',
+    );
   });
 });

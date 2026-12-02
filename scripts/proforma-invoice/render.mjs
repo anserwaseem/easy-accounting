@@ -24,7 +24,7 @@ const charges = Array.isArray(d.charges) ? d.charges : [];
 const totalQty = d.items.reduce((s, i) => s + i.qty, 0);
 const total =
   d.items.reduce((s, i) => s + i.amount, 0) +
-  charges.reduce((s, i) => s + i.amount, 0);
+  charges.reduce((s, i) => s + (i.amount == null ? 0 : i.amount), 0);
 
 const rows = d.items
   .map(
@@ -44,7 +44,9 @@ const chargeRows = charges
     (c) =>
       `<tr><td></td><td colspan="4">${esc(
         c.description,
-      )}</td><td class="r">${money(c.amount)}</td></tr>`,
+      )}</td><td class="r">${
+        c.amount == null ? '' : money(c.amount)
+      }</td></tr>`,
   )
   .join('');
 

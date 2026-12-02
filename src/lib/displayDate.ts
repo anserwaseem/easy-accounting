@@ -183,3 +183,120 @@ export const formatDisplayDayMonth = (
 export const formatDisplayTime = (
   raw: string | Date | null | undefined,
 ): string => formatWith(raw, DISPLAY_TIME_FORMAT);
+
+/** UI / print locale for a calendar date. */
+export type DisplayDateLocale = 'en' | 'ur';
+
+const URDU_MONTHS = [
+  'جنوری',
+  'فروری',
+  'مارچ',
+  'اپریل',
+  'مئی',
+  'جون',
+  'جولائی',
+  'اگست',
+  'ستمبر',
+  'اکتوبر',
+  'نومبر',
+  'دسمبر',
+] as const;
+
+export interface LocalizedDisplayDateParts {
+  day: number;
+  /** English short month ('Feb') or Urdu month name ('فروری') */
+  month: string;
+  year: number;
+  /** full display string for the locale */
+  formatted: string;
+}
+
+/**
+ * Structured parts so Urdu UI can LTR-isolate day/year and avoid bidi reorder
+ * (e.g. "3 ستمبر 2026" must not flip to "ستمبر 2026 3").
+ */
+export const getLocalizedDisplayDateParts = (
+  raw: string | Date | null | undefined,
+  locale: DisplayDateLocale = 'en',
+): LocalizedDisplayDateParts | null => {
+  const date = parseStoredDate(raw);
+  if (!date) return null;
+
+  if (locale !== 'ur') {
+    return {
+      day: date.getDate(),
+      month: format(date, 'MMM'),
+      year: date.getFullYear(),
+      formatted: formatDisplayDate(date),
+    };
+  }
+
+  const month = URDU_MONTHS[date.getMonth()];
+  const day = date.getDate();
+  const year = date.getFullYear();
+  return {
+    day,
+    month,
+    year,
+    // Gregorian day + Urdu month + year, Western digits (matches invoice print)
+    formatted: `${day} ${month} ${year}`,
+  };
+};
+
+/**
+ * Locale-aware display date. English keeps the app-wide `03 Feb, 2026`;
+ * Urdu uses Gregorian day + Urdu month name + year (`3 ستمبر 2026`).
+ *
+ * Unparseable values stay visible (same contract as `formatDisplayDate`).
+ */
+export const formatLocalizedDisplayDate = (
+  raw: string | Date | null | undefined,
+  locale: DisplayDateLocale = 'en',
+): string => {
+  const parts = getLocalizedDisplayDateParts(raw, locale);
+  if (parts) return parts.formatted;
+  if (raw == null) return '';
+  return String(raw).trim();
+};
+
+/**
+ * Compact day + month for narrow cells. English: `03 Feb`. Urdu: `3 ستمبر`
+ * (same month names as the full localized date).
+ */
+export const formatLocalizedDisplayDayMonth = (
+  raw: string | Date | null | undefined,
+  locale: DisplayDateLocale = 'en',
+): string => {
+  if (locale !== 'ur') return formatDisplayDayMonth(raw);
+  const parts = getLocalizedDisplayDateParts(raw, 'ur');
+  if (!parts) {
+    if (raw == null) return '';
+    return String(raw).trim();
+  }
+  return `${parts.day} ${parts.month}`;
+};
+
+/**
+ * HTML for a localized date in print iframes.
+ *
+ * Urdu matches on-screen `DateCell`: LTR-isolate day/year so RTL parents do
+ * not bidi-flip the string. English stays a single LTR span.
+ */
+export const buildLocalizedDateHtml = (
+  raw: string | Date | null | undefined,
+  locale: DisplayDateLocale,
+  escapeHtml: (value: string) => string,
+): string => {
+  const parts = getLocalizedDisplayDateParts(raw, locale);
+  if (!parts) {
+    const fallback = formatLocalizedDisplayDate(raw, locale);
+    if (!fallback) return '';
+    return `<span dir="ltr">${escapeHtml(fallback)}</span>`;
+  }
+  if (locale !== 'ur') {
+    return `<span dir="ltr">${escapeHtml(parts.formatted)}</span>`;
+  }
+  return `<span dir="ltr">${escapeHtml(String(parts.day))}</span> ${escapeHtml(
+    parts.month,
+  )} <span dir="ltr">${escapeHtml(String(parts.year))}</span>`;
+};

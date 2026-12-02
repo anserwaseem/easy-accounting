@@ -456,6 +456,17 @@ describe('buildCollectionSheetRows', () => {
         endDate: null,
       }),
     ).toBe('01 Oct–…');
+    expect(
+      tourColumnRange(
+        {
+          id: 1,
+          name: 'Aug 2026',
+          startDate: '2026-07-27',
+          endDate: '2026-08-30',
+        },
+        'ur',
+      ),
+    ).toBe('27 جولائی–30 اگست');
   });
 
   describe('sorting options', () => {

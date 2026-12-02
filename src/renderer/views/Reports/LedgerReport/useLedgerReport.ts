@@ -21,7 +21,7 @@ import {
   ledgerBalanceToSignedDrPositive,
 } from '@/renderer/views/NewInvoice/lib/partyFamilyBalance';
 import { BalanceType, REPORT_FILTER_KEYS } from 'types';
-import { formatDisplayDate } from '@/lib/displayDate';
+import { formatLocalizedDisplayDate } from '@/lib/displayDate';
 import { localizedBalanceType } from './ledgerLabels';
 import { printLedgerReportIframe } from './printLedgerReport';
 
@@ -430,10 +430,11 @@ export const useLedgerReport = (
 
   const printDateSubtitle = useMemo(() => {
     if (!dateRange?.from || !dateRange?.to) return '';
-    return `${formatDisplayDate(dateRange.from)} – ${formatDisplayDate(
-      dateRange.to,
-    )}`;
-  }, [dateRange]);
+    return `${formatLocalizedDisplayDate(
+      dateRange.from,
+      language,
+    )} – ${formatLocalizedDisplayDate(dateRange.to, language)}`;
+  }, [dateRange, language]);
 
   const totals = useMemo<LedgerReportTotals>(() => {
     if (!rangeResponse) {
