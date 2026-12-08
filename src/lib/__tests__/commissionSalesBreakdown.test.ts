@@ -171,6 +171,39 @@ describe('buildCommissionSalesBreakdown', () => {
     });
   });
 
+  it('lists invoices newest-first by invoice number', () => {
+    const breakdown = buildCommissionSalesBreakdown([
+      line({
+        invoiceId: 1,
+        invoiceNumber: 10,
+        itemTypeName: 'F',
+        quantity: 1,
+        discount: 20,
+        chargedAmount: 80,
+      }),
+      line({
+        invoiceId: 2,
+        invoiceNumber: 30,
+        itemTypeName: 'F',
+        quantity: 1,
+        discount: 20,
+        chargedAmount: 90,
+      }),
+      line({
+        invoiceId: 3,
+        invoiceNumber: 20,
+        itemTypeName: 'F',
+        quantity: 1,
+        discount: 20,
+        chargedAmount: 70,
+      }),
+    ]);
+
+    expect(breakdown[0].invoices.map((inv) => inv.invoiceNumber)).toEqual([
+      30, 20, 10,
+    ]);
+  });
+
   it('does not treat discount 0 as net rate when netPrice is absent', () => {
     const breakdown = buildCommissionSalesBreakdown([
       line({

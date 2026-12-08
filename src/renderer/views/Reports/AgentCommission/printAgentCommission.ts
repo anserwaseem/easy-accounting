@@ -94,10 +94,37 @@ export const printAgentCommissionIframe = (
           .join('')
       : '';
 
+  const salesInvoiceDetailRows = (report.salesBreakdown ?? [])
+    .flatMap((typeRow) =>
+      typeRow.slices.flatMap((slice) => {
+        const discountLabel =
+          slice.kind === 'net_rate'
+            ? 'Net rate'
+            : `${slice.discountPercent ?? 0}%`;
+        return slice.invoices.map(
+          (inv) => `<tr>
+      <td>${escape(typeRow.itemTypeName)}</td>
+      <td class="fit">${escape(discountLabel)}</td>
+      <td class="fit">${escape(formatDisplayDate(inv.invoiceDate))}</td>
+      <td class="fit num">${inv.invoiceNumber}</td>
+      <td>${escape(inv.accountName)}${
+        inv.accountCode ? ` (${escape(inv.accountCode)})` : ''
+      }</td>
+      <td class="num">${escape(inv.quantity.toLocaleString())}</td>
+      <td class="num">${escape(formatMoney(inv.chargedAmount))}</td>
+    </tr>`,
+        );
+      }),
+    )
+    .join('');
+
   // Optional line items table
   let lineItemsHtml = '';
   if (includeLineItems) {
-    const allLines = report.buckets.flatMap((b) => b.lines);
+    // newest first — same as the By Invoice / All Line Items tabs
+    const allLines = report.buckets
+      .flatMap((b) => b.lines)
+      .sort((a, b) => b.invoiceNumber - a.invoiceNumber);
     const lineRows = allLines
       .map(
         (line, idx) => `<tr>
@@ -288,6 +315,29 @@ export const printAgentCommissionIframe = (
       </tr>
     </tbody>
   </table>
+  ${
+    salesInvoiceDetailRows
+      ? `
+  <h2 style="font-size: 12px; margin: 14px 0 6px;">Sales Invoices by Type &amp; Discount</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Type</th>
+        <th class="fit">Discount</th>
+        <th class="fit">Date</th>
+        <th class="fit">Sale #</th>
+        <th>Customer</th>
+        <th class="num">Units</th>
+        <th class="num">Charged</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${salesInvoiceDetailRows}
+    </tbody>
+  </table>
+  `
+      : ''
+  }
   `
       : ''
   }

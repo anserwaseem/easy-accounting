@@ -1,4 +1,4 @@
-import { sortBy } from 'lodash';
+import { orderBy, sortBy } from 'lodash';
 import { lineHasNetPrice } from './invoiceLineAmount';
 import type {
   CommissionSalesBreakdownInvoice,
@@ -66,10 +66,8 @@ const addToInvoiceMap = (
 const finalizeInvoices = (
   map: Map<number, InvoiceAgg>,
 ): CommissionSalesBreakdownInvoice[] =>
-  sortBy(Array.from(map.values()), [
-    (inv) => inv.invoiceDate,
-    (inv) => inv.invoiceNumber,
-  ]).map((inv) => ({
+  // newest first — same as the By Invoice tab (invoiceNumber desc)
+  orderBy(Array.from(map.values()), ['invoiceNumber'], ['desc']).map((inv) => ({
     ...inv,
     chargedAmount: roundMoney(inv.chargedAmount),
   }));

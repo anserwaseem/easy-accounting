@@ -480,10 +480,12 @@ const AgentCommissionReportPage: React.FC = () => {
     }
   };
 
-  // All lines for full audit table
+  // All lines for full audit table (newest invoices first, like By Invoice)
   const allLineItems = useMemo(() => {
     if (!report) return [];
-    return report.buckets.flatMap((b) => b.lines);
+    return report.buckets
+      .flatMap((b) => b.lines)
+      .sort((a, b) => b.invoiceNumber - a.invoiceNumber);
   }, [report]);
 
   const filteredLines = useMemo(() => {
@@ -584,6 +586,70 @@ const AgentCommissionReportPage: React.FC = () => {
         invoices: salesBreakdownUniqueInvoices,
         charged: Math.round(report.totalCharged),
       },
+    };
+
+    const salesInvoiceRows: Array<Record<string, unknown>> = [];
+    report.salesBreakdown.forEach((typeRow) => {
+      typeRow.slices.forEach((slice) => {
+        const discountLabel =
+          slice.kind === 'net_rate'
+            ? 'Net rate'
+            : `${slice.discountPercent ?? 0}%`;
+        slice.invoices.forEach((inv) => {
+          salesInvoiceRows.push({
+            itemType: typeRow.itemTypeName,
+            discount: discountLabel,
+            date: formatInvoiceDate(inv.invoiceDate),
+            invoiceNumber: inv.invoiceNumber,
+            customer: inv.accountCode
+              ? `${inv.accountName} (${inv.accountCode})`
+              : inv.accountName,
+            qty: inv.quantity,
+            charged: Math.round(inv.chargedAmount),
+          });
+        });
+      });
+    });
+
+    const salesInvoicesSheet = {
+      title,
+      subtitle,
+      sheetName: 'Sales Invoices',
+      columns: [
+        {
+          key: 'itemType',
+          header: 'Type',
+          format: 'string' as const,
+          width: 10,
+        },
+        {
+          key: 'discount',
+          header: 'Discount',
+          format: 'string' as const,
+          width: 12,
+        },
+        { key: 'date', header: 'Date', format: 'string' as const, width: 12 },
+        {
+          key: 'invoiceNumber',
+          header: 'Sale #',
+          format: 'number' as const,
+          width: 10,
+        },
+        {
+          key: 'customer',
+          header: 'Customer',
+          format: 'string' as const,
+          width: 28,
+        },
+        { key: 'qty', header: 'Units', format: 'number' as const, width: 10 },
+        {
+          key: 'charged',
+          header: 'Charged (Rs.)',
+          format: 'currency' as const,
+          width: 14,
+        },
+      ],
+      rows: salesInvoiceRows,
     };
 
     const summaryRows: Array<Record<string, unknown>> = report.buckets.map(
@@ -763,7 +829,7 @@ const AgentCommissionReportPage: React.FC = () => {
     };
 
     exportReportWorkbook(
-      [salesBreakdownSheet, summarySheet, detailSheet],
+      [salesBreakdownSheet, salesInvoicesSheet, summarySheet, detailSheet],
       `commission_${report.agentName}_${report.startDate}_${report.endDate}.xlsx`,
     );
   };
