@@ -77,20 +77,33 @@ describe('commissionJsonFks', () => {
     ]);
   });
 
-  it('stamps uuid from local id when writer ids already match', () => {
+  it('stamps uuid from local id only when stampFromLocalIds is set', () => {
+    const withoutFlag = remapCommissionRates(
+      [{ itemTypeId: 5, percent: 4, netRatePercent: 4 }],
+      { itemTypeIdToUuid, itemTypeUuidToId },
+    );
+    expect(withoutFlag.changed).toBe(false);
+    expect(withoutFlag.rates[0].itemTypeUuid).toBeUndefined();
+
     const { rates, changed } = remapCommissionRates(
       [{ itemTypeId: 5, percent: 4, netRatePercent: 4 }],
       { itemTypeIdToUuid, itemTypeUuidToId },
+      { stampFromLocalIds: true },
     );
     expect(changed).toBe(true);
     expect(rates[0].itemTypeUuid).toBe('uuid-F');
     expect(commissionRatesFullyStamped(rates)).toBe(true);
   });
 
-  it('leaves orphan writer ids without uuid unchanged and not fully stamped', () => {
+  it('leaves orphan writer ids without uuid unchanged and does not stamp colliding local ids', () => {
+    // peer has local id 1 for an unrelated type; writer orphan also used id 1
+    const maps = {
+      itemTypeIdToUuid: new Map([[1, 'uuid-unrelated']]),
+      itemTypeUuidToId: new Map([['uuid-unrelated', 1]]),
+    };
     const { rates, changed } = remapCommissionRates(
       [{ itemTypeId: 1, percent: 4, netRatePercent: 4 }],
-      { itemTypeIdToUuid, itemTypeUuidToId },
+      maps,
     );
     expect(changed).toBe(false);
     expect(rates[0].itemTypeId).toBe(1);

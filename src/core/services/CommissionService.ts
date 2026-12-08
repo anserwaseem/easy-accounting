@@ -193,10 +193,14 @@ export class CommissionService {
 
     // stamp uuids so peers can remap local autoincrement ids on apply
     const ratesJson = JSON.stringify(
-      remapCommissionRates(normalizedRates, maps).rates,
+      remapCommissionRates(normalizedRates, maps, {
+        stampFromLocalIds: true,
+      }).rates,
     );
     const overridesJson = JSON.stringify(
-      remapCommissionOverrides(normalizedOverrides, maps).overrides,
+      remapCommissionOverrides(normalizedOverrides, maps, {
+        stampFromLocalIds: true,
+      }).overrides,
     );
 
     await this.db.run(SQL.upsertCommissionConfig, {

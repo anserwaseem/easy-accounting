@@ -78,29 +78,45 @@ export function parseCommissionOverridesJson(
   }
 }
 
+export interface RemapCommissionJsonOptions {
+  /**
+   * when true (save / migration heal), stamp uuid from the local id even if
+   * the entry had no uuid. when false (sync apply / read), only stamp after a
+   * uuid→id resolve — never treat a bare foreign id as local (it may collide
+   * with an unrelated row on the peer).
+   */
+  stampFromLocalIds?: boolean;
+}
+
 /**
  * rewrite rate entries so `itemTypeId` is this device's id when
- * `itemTypeUuid` is known, then stamp uuid from the local id when possible.
+ * `itemTypeUuid` is known, then optionally stamp uuid from the local id.
  * returns `{ rates, changed }`.
  */
 export function remapCommissionRates(
   rates: CommissionRateFkEntry[],
   maps: Pick<CommissionJsonFkMaps, 'itemTypeIdToUuid' | 'itemTypeUuidToId'>,
+  options: RemapCommissionJsonOptions = {},
 ): { rates: CommissionRateFkEntry[]; changed: boolean } {
+  const stampFromLocalIds = options.stampFromLocalIds === true;
   let changed = false;
   const next = rates.map((rate) => {
     let { itemTypeId, itemTypeUuid } = rate;
+    let resolvedFromUuid = false;
 
     if (itemTypeUuid) {
       const localId = maps.itemTypeUuidToId.get(itemTypeUuid);
-      if (localId != null && localId !== itemTypeId) {
-        itemTypeId = localId;
-        changed = true;
+      if (localId != null) {
+        resolvedFromUuid = true;
+        if (localId !== itemTypeId) {
+          itemTypeId = localId;
+          changed = true;
+        }
       }
     }
 
     const uuidFromId = maps.itemTypeIdToUuid.get(itemTypeId);
-    if (uuidFromId) {
+    if (uuidFromId && (stampFromLocalIds || resolvedFromUuid)) {
       if (itemTypeUuid !== uuidFromId) {
         itemTypeUuid = uuidFromId;
         changed = true;
@@ -120,26 +136,32 @@ export function remapCommissionRates(
 
 /**
  * rewrite override entries so `inventoryId` is this device's id when
- * `inventoryUuid` is known, then stamp uuid from the local id when possible.
+ * `inventoryUuid` is known, then optionally stamp uuid from the local id.
  */
 export function remapCommissionOverrides(
   overrides: CommissionOverrideFkEntry[],
   maps: Pick<CommissionJsonFkMaps, 'inventoryIdToUuid' | 'inventoryUuidToId'>,
+  options: RemapCommissionJsonOptions = {},
 ): { overrides: CommissionOverrideFkEntry[]; changed: boolean } {
+  const stampFromLocalIds = options.stampFromLocalIds === true;
   let changed = false;
   const next = overrides.map((override) => {
     let { inventoryId, inventoryUuid } = override;
+    let resolvedFromUuid = false;
 
     if (inventoryUuid) {
       const localId = maps.inventoryUuidToId.get(inventoryUuid);
-      if (localId != null && localId !== inventoryId) {
-        inventoryId = localId;
-        changed = true;
+      if (localId != null) {
+        resolvedFromUuid = true;
+        if (localId !== inventoryId) {
+          inventoryId = localId;
+          changed = true;
+        }
       }
     }
 
     const uuidFromId = maps.inventoryIdToUuid.get(inventoryId);
-    if (uuidFromId) {
+    if (uuidFromId && (stampFromLocalIds || resolvedFromUuid)) {
       if (inventoryUuid !== uuidFromId) {
         inventoryUuid = uuidFromId;
         changed = true;
@@ -181,6 +203,7 @@ export function remapCommissionJsonBlobs(
   ratesJson: string | null | undefined,
   overridesJson: string | null | undefined,
   maps: CommissionJsonFkMaps,
+  options: RemapCommissionJsonOptions = {},
 ): {
   ratesJson: string;
   overridesJson: string;
@@ -189,8 +212,12 @@ export function remapCommissionJsonBlobs(
 } {
   const parsedRates = parseCommissionRatesJson(ratesJson);
   const parsedOverrides = parseCommissionOverridesJson(overridesJson);
-  const ratesResult = remapCommissionRates(parsedRates, maps);
-  const overridesResult = remapCommissionOverrides(parsedOverrides, maps);
+  const ratesResult = remapCommissionRates(parsedRates, maps, options);
+  const overridesResult = remapCommissionOverrides(
+    parsedOverrides,
+    maps,
+    options,
+  );
   const nextRatesJson = JSON.stringify(ratesResult.rates);
   const nextOverridesJson = JSON.stringify(overridesResult.overrides);
   const changed = ratesResult.changed || overridesResult.changed;

@@ -77,6 +77,7 @@ export const migration057 = {
           row.ratesJson,
           row.overridesJson,
           maps,
+          { stampFromLocalIds: true },
         );
         if (!remapped.changed) continue;
 

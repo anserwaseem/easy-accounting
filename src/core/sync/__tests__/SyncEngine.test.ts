@@ -22,6 +22,7 @@
  */
 import type { Invoice, InvoiceItem, InvoiceType } from 'types';
 import { INITIAL_CHARTS } from '../../utils/constants';
+import { CommissionService } from '../../services/CommissionService';
 import { repairInvoiceEditedTimestamps } from '../repairInvoiceTimestamps';
 import { SyncEngine } from '../SyncEngine';
 import type { OutboxEntry, SyncTransport } from '../transport';
@@ -2530,6 +2531,207 @@ describe('SyncEngine convergence', () => {
     expect(applied!.createdAt).toBeTruthy();
     expect(applied!.updatedAt).toBeTruthy();
     expect(applied!.createdAt).toContain('2026-10-27');
+
+    a.db.close();
+    b.db.close();
+  });
+
+  it('remaps agent_commissions ratesJson itemTypeId to the peer local id via itemTypeUuid', async () => {
+    const server = new MockSyncServer();
+    const a = await makeDevice(
+      'commission-origin',
+      server.createDeviceTransport('A'),
+    );
+    const b = await makeDevice(
+      'commission-peer',
+      server.createDeviceTransport('B'),
+    );
+
+    // bump B's item_types autoincrement so the synced type lands at a
+    // different local id than A's (the bug this remap fixes).
+    b.db
+      .prepare(`INSERT INTO item_types (name, isActive) VALUES ('Dummy1', 1)`)
+      .run();
+    b.db
+      .prepare(`INSERT INTO item_types (name, isActive) VALUES ('Dummy2', 1)`)
+      .run();
+    b.db
+      .prepare(`INSERT INTO item_types (name, isActive) VALUES ('Dummy3', 1)`)
+      .run();
+
+    await seedChart(a);
+    await a.pricing.insertItemType('F');
+    const aType = await a.driver.get<{ id: number; uuid: string }>(
+      `SELECT id, uuid FROM item_types WHERE name = 'F'`,
+    );
+    expect(aType).toBeDefined();
+
+    const parent = await a.driver.get<{ id: number }>(
+      `SELECT id FROM chart WHERE name = 'Current Asset' AND parentId IS NULL`,
+    );
+    a.db
+      .prepare(
+        `INSERT INTO chart (name, type, parentId) VALUES ('Shahbaz Parties', 'Asset', ?)`,
+      )
+      .run(parent!.id);
+    const aAgent = await a.driver.get<{ id: number; uuid: string }>(
+      `SELECT id, uuid FROM chart WHERE name = 'Shahbaz Parties'`,
+    );
+
+    const aCommission = new CommissionService({
+      db: a.driver,
+      journalService: a.journal,
+    });
+    await aCommission.saveCommissionConfig({
+      chartId: aAgent!.id,
+      payableAccountId: null,
+      expenseAccountId: null,
+      rates: [
+        {
+          itemTypeId: aType!.id,
+          percent: 5,
+          netRatePercent: 5,
+        },
+      ],
+      overrides: [],
+    });
+
+    const aStored = await a.driver.get<{ ratesJson: string }>(
+      `SELECT ratesJson FROM agent_commissions WHERE chartId = ?`,
+      [aAgent!.id],
+    );
+    const aRates = JSON.parse(aStored!.ratesJson) as Array<{
+      itemTypeId: number;
+      itemTypeUuid?: string;
+      percent: number;
+    }>;
+    expect(aRates[0].itemTypeId).toBe(aType!.id);
+    expect(aRates[0].itemTypeUuid).toBe(aType!.uuid);
+
+    await a.engine.syncOnce();
+    await b.engine.syncOnce();
+
+    const bType = await b.driver.get<{ id: number; uuid: string }>(
+      `SELECT id, uuid FROM item_types WHERE uuid = ?`,
+      [aType!.uuid],
+    );
+    expect(bType).toBeDefined();
+    expect(bType!.id).not.toBe(aType!.id);
+
+    const bAgent = await b.driver.get<{ id: number }>(
+      `SELECT id FROM chart WHERE uuid = ?`,
+      [aAgent!.uuid],
+    );
+    expect(bAgent).toBeDefined();
+
+    const bStored = await b.driver.get<{ ratesJson: string }>(
+      `SELECT ratesJson FROM agent_commissions WHERE chartId = ?`,
+      [bAgent!.id],
+    );
+    expect(bStored).toBeDefined();
+    const bRates = JSON.parse(bStored!.ratesJson) as Array<{
+      itemTypeId: number;
+      itemTypeUuid?: string;
+      percent: number;
+      netRatePercent: number;
+    }>;
+    expect(bRates).toEqual([
+      {
+        itemTypeId: bType!.id,
+        itemTypeUuid: aType!.uuid,
+        percent: 5,
+        netRatePercent: 5,
+      },
+    ]);
+
+    const bCommission = new CommissionService({
+      db: b.driver,
+      journalService: b.journal,
+    });
+    const config = await bCommission.getCommissionConfig(bAgent!.id);
+    expect(config.rates).toEqual([
+      {
+        itemTypeId: bType!.id,
+        itemTypeUuid: aType!.uuid,
+        percent: 5,
+        netRatePercent: 5,
+      },
+    ]);
+
+    a.db.close();
+    b.db.close();
+  });
+
+  it('keeps orphan writer itemTypeIds when ratesJson has no itemTypeUuid on apply', async () => {
+    const server = new MockSyncServer();
+    const a = await makeDevice(
+      'orphan-origin',
+      server.createDeviceTransport('A'),
+    );
+    const b = await makeDevice(
+      'orphan-peer',
+      server.createDeviceTransport('B'),
+    );
+
+    b.db
+      .prepare(`INSERT INTO item_types (name, isActive) VALUES ('Dummy1', 1)`)
+      .run();
+
+    await seedChart(a);
+    await a.pricing.insertItemType('F');
+    const aType = await a.driver.get<{ id: number; uuid: string }>(
+      `SELECT id, uuid FROM item_types WHERE name = 'F'`,
+    );
+
+    const parent = await a.driver.get<{ id: number }>(
+      `SELECT id FROM chart WHERE name = 'Current Asset' AND parentId IS NULL`,
+    );
+    a.db
+      .prepare(
+        `INSERT INTO chart (name, type, parentId) VALUES ('Ijaz Parties', 'Asset', ?)`,
+      )
+      .run(parent!.id);
+    const aAgent = await a.driver.get<{ id: number; uuid: string }>(
+      `SELECT id, uuid FROM chart WHERE name = 'Ijaz Parties'`,
+    );
+
+    // pre-uuid image: writer's local id, no stamped uuid (the broken fleet case)
+    a.db
+      .prepare(
+        `INSERT INTO agent_commissions (chartId, ratesJson, overridesJson)
+         VALUES (?, ?, '[]')`,
+      )
+      .run(
+        aAgent!.id,
+        JSON.stringify([
+          { itemTypeId: aType!.id, percent: 4, netRatePercent: 4 },
+        ]),
+      );
+
+    await a.engine.syncOnce();
+    await b.engine.syncOnce();
+
+    const bType = await b.driver.get<{ id: number }>(
+      `SELECT id FROM item_types WHERE uuid = ?`,
+      [aType!.uuid],
+    );
+    const bAgent = await b.driver.get<{ id: number }>(
+      `SELECT id FROM chart WHERE uuid = ?`,
+      [aAgent!.uuid],
+    );
+    const bStored = await b.driver.get<{ ratesJson: string }>(
+      `SELECT ratesJson FROM agent_commissions WHERE chartId = ?`,
+      [bAgent!.id],
+    );
+    const bRates = JSON.parse(bStored!.ratesJson) as Array<{
+      itemTypeId: number;
+      itemTypeUuid?: string;
+    }>;
+
+    // without uuid, apply cannot remap — peer keeps writer's id (orphan)
+    expect(bType!.id).not.toBe(aType!.id);
+    expect(bRates[0].itemTypeId).toBe(aType!.id);
+    expect(bRates[0].itemTypeUuid).toBeUndefined();
 
     a.db.close();
     b.db.close();
