@@ -11,6 +11,7 @@ import type {
 import type { DatabaseDriver } from '../db/driver';
 import { logErrors } from '../errorLogger';
 import type { JournalService } from './JournalService';
+import { buildCommissionSalesBreakdown } from '../../lib/commissionSalesBreakdown';
 import { SALE_RETURN_NUMBER_BASE } from '../../lib/saleReturnNumber';
 
 const SQL = {
@@ -423,6 +424,7 @@ export class CommissionService {
       grossCommission,
       missingRateItemTypes: Array.from(missingTypesSet),
       buckets,
+      salesBreakdown: buildCommissionSalesBreakdown(lines),
       settlement,
     };
   }

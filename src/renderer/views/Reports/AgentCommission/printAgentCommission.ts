@@ -37,6 +37,37 @@ export const printAgentCommissionIframe = (
   );
   const netCommission = report.grossCommission + totalAdjustments;
 
+  const salesBreakdownUniqueInvoices = new Set(
+    (report.salesBreakdown ?? []).flatMap((row) =>
+      row.invoices.map((inv) => inv.invoiceId),
+    ),
+  ).size;
+
+  const salesBreakdownRows = (report.salesBreakdown ?? [])
+    .flatMap((typeRow) => {
+      const typeKey = `${typeRow.itemTypeName} sales`;
+      const typeHtml = `<tr class="footer-row">
+      <td>${escape(typeKey)}</td>
+      <td class="num">${escape(typeRow.totalQty.toLocaleString())}</td>
+      <td class="num">${escape(String(typeRow.invoiceCount))}</td>
+      <td class="num">${escape(formatMoney(typeRow.totalCharged))}</td>
+    </tr>`;
+      const sliceHtml = typeRow.slices.map((slice) => {
+        const label =
+          slice.kind === 'net_rate'
+            ? 'Net rate'
+            : `${slice.discountPercent ?? 0}%`;
+        return `<tr>
+      <td style="padding-left: 16px;">${escape(label)}</td>
+      <td class="num">${escape(slice.totalQty.toLocaleString())}</td>
+      <td class="num">${escape(String(slice.invoiceCount))}</td>
+      <td class="num">${escape(formatMoney(slice.totalCharged))}</td>
+    </tr>`;
+      });
+      return [typeHtml, ...sliceHtml];
+    })
+    .join('');
+
   // Buckets table rows
   const bucketRows = report.buckets
     .map(
@@ -233,6 +264,33 @@ export const printAgentCommissionIframe = (
       )}</div>
     </div>
   </div>
+
+  ${
+    salesBreakdownRows
+      ? `
+  <h2 style="font-size: 12px; margin-bottom: 6px;">Sales by Item Type &amp; Discount</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Type / Discount</th>
+        <th class="num">Units</th>
+        <th class="num">Invoices</th>
+        <th class="num">Sales Charged</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${salesBreakdownRows}
+      <tr class="footer-row">
+        <td>Total sales</td>
+        <td class="num">${report.totalQty.toLocaleString()}</td>
+        <td class="num">${salesBreakdownUniqueInvoices}</td>
+        <td class="num">Rs. ${formatMoney(report.totalCharged)}</td>
+      </tr>
+    </tbody>
+  </table>
+  `
+      : ''
+  }
 
   <h2 style="font-size: 12px; margin-bottom: 6px;">Commission Rates Breakdown</h2>
   <table>
