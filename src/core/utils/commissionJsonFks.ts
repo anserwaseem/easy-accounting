@@ -1,12 +1,7 @@
 /**
- * Agent commission rates/overrides live in JSON blobs (`ratesJson`,
- * `overridesJson`). Sync remaps real FK columns via `<col>_uuid` siblings,
- * but ids inside JSON are opaque — a peer whose `item_types.id` / `inventory.id`
- * differ (same uuid, different local autoincrement) keeps the writer's ids
- * and the commission sheet shows 0%.
- *
- * Fix: persist `itemTypeUuid` / `inventoryUuid` beside the local ids on write,
- * and resolve those uuids back to local ids on read and on sync apply.
+ * Commission rates/overrides store local ids inside JSON. Sync cannot remap
+ * those the way real FK columns use `<col>_uuid`. Persist the parent uuid
+ * beside the id on write; resolve uuid → local id on read.
  */
 
 export interface CommissionRateFkEntry {
@@ -22,14 +17,6 @@ export interface CommissionOverrideFkEntry {
   rupeesPerUnit: number;
 }
 
-export interface CommissionJsonFkMaps {
-  itemTypeIdToUuid: ReadonlyMap<number, string>;
-  itemTypeUuidToId: ReadonlyMap<string, number>;
-  inventoryIdToUuid: ReadonlyMap<number, string>;
-  inventoryUuidToId: ReadonlyMap<string, number>;
-}
-
-/** parse ratesJson; unknown / malformed → []. */
 export function parseCommissionRatesJson(
   raw: string | null | undefined,
 ): CommissionRateFkEntry[] {
@@ -54,7 +41,6 @@ export function parseCommissionRatesJson(
   }
 }
 
-/** parse overridesJson; unknown / malformed → []. */
 export function parseCommissionOverridesJson(
   raw: string | null | undefined,
 ): CommissionOverrideFkEntry[] {
@@ -78,107 +64,50 @@ export function parseCommissionOverridesJson(
   }
 }
 
-export interface RemapCommissionJsonOptions {
-  /**
-   * when true (save / migration heal), stamp uuid from the local id even if
-   * the entry had no uuid. when false (sync apply / read), only stamp after a
-   * uuid→id resolve — never treat a bare foreign id as local (it may collide
-   * with an unrelated row on the peer).
-   */
-  stampFromLocalIds?: boolean;
-}
-
-/**
- * rewrite rate entries so `itemTypeId` is this device's id when
- * `itemTypeUuid` is known, then optionally stamp uuid from the local id.
- * returns `{ rates, changed }`.
- */
-export function remapCommissionRates(
+/** attach uuid from this device's id (save / migration heal). */
+export function stampCommissionRates(
   rates: CommissionRateFkEntry[],
-  maps: Pick<CommissionJsonFkMaps, 'itemTypeIdToUuid' | 'itemTypeUuidToId'>,
-  options: RemapCommissionJsonOptions = {},
-): { rates: CommissionRateFkEntry[]; changed: boolean } {
-  const stampFromLocalIds = options.stampFromLocalIds === true;
-  let changed = false;
-  const next = rates.map((rate) => {
-    let { itemTypeId, itemTypeUuid } = rate;
-    let resolvedFromUuid = false;
-
-    if (itemTypeUuid) {
-      const localId = maps.itemTypeUuidToId.get(itemTypeUuid);
-      if (localId != null) {
-        resolvedFromUuid = true;
-        if (localId !== itemTypeId) {
-          itemTypeId = localId;
-          changed = true;
-        }
-      }
-    }
-
-    const uuidFromId = maps.itemTypeIdToUuid.get(itemTypeId);
-    if (uuidFromId && (stampFromLocalIds || resolvedFromUuid)) {
-      if (itemTypeUuid !== uuidFromId) {
-        itemTypeUuid = uuidFromId;
-        changed = true;
-      }
-    }
-
-    const out: CommissionRateFkEntry = {
-      itemTypeId,
-      percent: rate.percent,
-      netRatePercent: rate.netRatePercent,
-    };
-    if (itemTypeUuid) out.itemTypeUuid = itemTypeUuid;
-    return out;
+  idToUuid: ReadonlyMap<number, string>,
+): CommissionRateFkEntry[] {
+  return rates.map((rate) => {
+    const uuid = idToUuid.get(rate.itemTypeId);
+    return uuid ? { ...rate, itemTypeUuid: uuid } : rate;
   });
-  return { rates: next, changed };
 }
 
-/**
- * rewrite override entries so `inventoryId` is this device's id when
- * `inventoryUuid` is known, then optionally stamp uuid from the local id.
- */
-export function remapCommissionOverrides(
+export function stampCommissionOverrides(
   overrides: CommissionOverrideFkEntry[],
-  maps: Pick<CommissionJsonFkMaps, 'inventoryIdToUuid' | 'inventoryUuidToId'>,
-  options: RemapCommissionJsonOptions = {},
-): { overrides: CommissionOverrideFkEntry[]; changed: boolean } {
-  const stampFromLocalIds = options.stampFromLocalIds === true;
-  let changed = false;
-  const next = overrides.map((override) => {
-    let { inventoryId, inventoryUuid } = override;
-    let resolvedFromUuid = false;
-
-    if (inventoryUuid) {
-      const localId = maps.inventoryUuidToId.get(inventoryUuid);
-      if (localId != null) {
-        resolvedFromUuid = true;
-        if (localId !== inventoryId) {
-          inventoryId = localId;
-          changed = true;
-        }
-      }
-    }
-
-    const uuidFromId = maps.inventoryIdToUuid.get(inventoryId);
-    if (uuidFromId && (stampFromLocalIds || resolvedFromUuid)) {
-      if (inventoryUuid !== uuidFromId) {
-        inventoryUuid = uuidFromId;
-        changed = true;
-      }
-    }
-
-    const out: CommissionOverrideFkEntry = {
-      inventoryId,
-      rupeesPerUnit: override.rupeesPerUnit,
-    };
-    if (inventoryUuid) out.inventoryUuid = inventoryUuid;
-    return out;
+  idToUuid: ReadonlyMap<number, string>,
+): CommissionOverrideFkEntry[] {
+  return overrides.map((override) => {
+    const uuid = idToUuid.get(override.inventoryId);
+    return uuid ? { ...override, inventoryUuid: uuid } : override;
   });
-  return { overrides: next, changed };
 }
 
-/** true when every entry that needs a parent has a uuid sibling stamped. */
+/** set local id from uuid when present (read / after sync). */
+export function resolveCommissionRates(
+  rates: CommissionRateFkEntry[],
+  uuidToId: ReadonlyMap<string, number>,
+): CommissionRateFkEntry[] {
+  return rates.map((rate) => {
+    if (!rate.itemTypeUuid) return rate;
+    const localId = uuidToId.get(rate.itemTypeUuid);
+    return localId == null ? rate : { ...rate, itemTypeId: localId };
+  });
+}
+
+export function resolveCommissionOverrides(
+  overrides: CommissionOverrideFkEntry[],
+  uuidToId: ReadonlyMap<string, number>,
+): CommissionOverrideFkEntry[] {
+  return overrides.map((override) => {
+    if (!override.inventoryUuid) return override;
+    const localId = uuidToId.get(override.inventoryUuid);
+    return localId == null ? override : { ...override, inventoryId: localId };
+  });
+}
+
 export function commissionRatesFullyStamped(
   rates: CommissionRateFkEntry[],
 ): boolean {
@@ -193,41 +122,4 @@ export function commissionOverridesFullyStamped(
   return overrides.every(
     (o) => typeof o.inventoryUuid === 'string' && o.inventoryUuid.length > 0,
   );
-}
-
-/**
- * remap ratesJson / overridesJson strings in place for sync apply or heal.
- * returns new strings + whether either changed.
- */
-export function remapCommissionJsonBlobs(
-  ratesJson: string | null | undefined,
-  overridesJson: string | null | undefined,
-  maps: CommissionJsonFkMaps,
-  options: RemapCommissionJsonOptions = {},
-): {
-  ratesJson: string;
-  overridesJson: string;
-  changed: boolean;
-  safeToPush: boolean;
-} {
-  const parsedRates = parseCommissionRatesJson(ratesJson);
-  const parsedOverrides = parseCommissionOverridesJson(overridesJson);
-  const ratesResult = remapCommissionRates(parsedRates, maps, options);
-  const overridesResult = remapCommissionOverrides(
-    parsedOverrides,
-    maps,
-    options,
-  );
-  const nextRatesJson = JSON.stringify(ratesResult.rates);
-  const nextOverridesJson = JSON.stringify(overridesResult.overrides);
-  const changed = ratesResult.changed || overridesResult.changed;
-  const safeToPush =
-    commissionRatesFullyStamped(ratesResult.rates) &&
-    commissionOverridesFullyStamped(overridesResult.overrides);
-  return {
-    ratesJson: nextRatesJson,
-    overridesJson: nextOverridesJson,
-    changed,
-    safeToPush,
-  };
 }

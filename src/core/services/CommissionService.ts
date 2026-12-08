@@ -15,9 +15,10 @@ import { SALE_RETURN_NUMBER_BASE } from '../../lib/saleReturnNumber';
 import {
   parseCommissionOverridesJson,
   parseCommissionRatesJson,
-  remapCommissionOverrides,
-  remapCommissionRates,
-  type CommissionJsonFkMaps,
+  resolveCommissionOverrides,
+  resolveCommissionRates,
+  stampCommissionOverrides,
+  stampCommissionRates,
 } from '../utils/commissionJsonFks';
 
 const SQL = {
@@ -147,15 +148,16 @@ export class CommissionService {
       };
     }
 
-    const maps = await this.loadCommissionJsonFkMaps();
-    const rates = remapCommissionRates(
+    const { itemTypeUuidToId, inventoryUuidToId } =
+      await this.loadCommissionJsonFkMaps();
+    const rates = resolveCommissionRates(
       parseCommissionRatesJson(row.ratesJson),
-      maps,
-    ).rates;
-    const overrides = remapCommissionOverrides(
+      itemTypeUuidToId,
+    );
+    const overrides = resolveCommissionOverrides(
       parseCommissionOverridesJson(row.overridesJson),
-      maps,
-    ).overrides;
+      inventoryUuidToId,
+    );
 
     return {
       id: row.id,
@@ -172,35 +174,25 @@ export class CommissionService {
   async saveCommissionConfig(
     config: AgentCommissionConfig,
   ): Promise<AgentCommissionConfig> {
-    const maps = await this.loadCommissionJsonFkMaps();
+    const { itemTypeIdToUuid, inventoryIdToUuid } =
+      await this.loadCommissionJsonFkMaps();
     const normalizedRates: AgentCommissionTypeRate[] = (config.rates || []).map(
       (r) => ({
         itemTypeId: Number(r.itemTypeId),
         percent: Number(r.percent ?? r.normalCommissionPct ?? 0),
         netRatePercent: Number(r.netRatePercent ?? r.netRateCommissionPct ?? 0),
-        ...(typeof r.itemTypeUuid === 'string' && r.itemTypeUuid.length > 0
-          ? { itemTypeUuid: r.itemTypeUuid }
-          : {}),
       }),
     );
     const normalizedOverrides = (config.overrides || []).map((o) => ({
       inventoryId: Number(o.inventoryId),
       rupeesPerUnit: Number(o.rupeesPerUnit ?? 0),
-      ...(typeof o.inventoryUuid === 'string' && o.inventoryUuid.length > 0
-        ? { inventoryUuid: o.inventoryUuid }
-        : {}),
     }));
 
-    // stamp uuids so peers can remap local autoincrement ids on apply
     const ratesJson = JSON.stringify(
-      remapCommissionRates(normalizedRates, maps, {
-        stampFromLocalIds: true,
-      }).rates,
+      stampCommissionRates(normalizedRates, itemTypeIdToUuid),
     );
     const overridesJson = JSON.stringify(
-      remapCommissionOverrides(normalizedOverrides, maps, {
-        stampFromLocalIds: true,
-      }).overrides,
+      stampCommissionOverrides(normalizedOverrides, inventoryIdToUuid),
     );
 
     await this.db.run(SQL.upsertCommissionConfig, {
@@ -214,7 +206,12 @@ export class CommissionService {
     return this.getCommissionConfig(config.chartId);
   }
 
-  private async loadCommissionJsonFkMaps(): Promise<CommissionJsonFkMaps> {
+  private async loadCommissionJsonFkMaps(): Promise<{
+    itemTypeIdToUuid: Map<number, string>;
+    itemTypeUuidToId: Map<string, number>;
+    inventoryIdToUuid: Map<number, string>;
+    inventoryUuidToId: Map<string, number>;
+  }> {
     const itemTypes = await this.db.all<{ id: number; uuid: string | null }>(
       `SELECT id, uuid FROM item_types WHERE uuid IS NOT NULL`,
     );

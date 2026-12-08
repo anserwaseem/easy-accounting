@@ -4,50 +4,21 @@ import {
   foreignKeys,
   jsonObjectExpr,
 } from './034_create_sync_tables';
-import { remapCommissionJsonBlobs } from '../../utils/commissionJsonFks';
+import {
+  commissionOverridesFullyStamped,
+  commissionRatesFullyStamped,
+  parseCommissionOverridesJson,
+  parseCommissionRatesJson,
+  stampCommissionOverrides,
+  stampCommissionRates,
+} from '../../utils/commissionJsonFks';
 
 /**
- * Migration 057 — stamp itemTypeUuid / inventoryUuid into agent_commissions
- * JSON blobs and re-emit rows that are fully stamped.
- *
- * Sync remaps real FK columns via `<col>_uuid`, but `ratesJson` /
- * `overridesJson` stored bare local ids. A peer with different
- * autoincrements (same item_type uuid, id 5 vs writer's id 1) showed 0%
- * rates. New writes stamp uuids; apply remaps them. This migration heals
- * existing local rows that still resolve against local ids, then pushes
- * only those fully-stamped images so peers can remap. Rows whose ids are
- * already orphans (peer that applied a pre-uuid image) are left alone —
- * they heal when a stamped image arrives from a device that still has
- * matching local ids (typically the original writer).
+ * Stamp itemTypeUuid / inventoryUuid into agent_commissions JSON on devices
+ * whose local ids still match, then re-emit those rows so peers can resolve
+ * rates via uuid on read. Orphan peer rows (writer ids, no uuid) are left
+ * alone until a stamped image arrives.
  */
-async function loadMaps(driver: DatabaseDriver) {
-  const itemTypes = await driver.all<{ id: number; uuid: string }>(
-    `SELECT id, uuid FROM item_types WHERE uuid IS NOT NULL`,
-  );
-  const inventory = await driver.all<{ id: number; uuid: string }>(
-    `SELECT id, uuid FROM inventory WHERE uuid IS NOT NULL`,
-  );
-
-  const itemTypeIdToUuid = new Map<number, string>();
-  const itemTypeUuidToId = new Map<string, number>();
-  for (const row of itemTypes) {
-    itemTypeIdToUuid.set(row.id, row.uuid);
-    itemTypeUuidToId.set(row.uuid, row.id);
-  }
-  const inventoryIdToUuid = new Map<number, string>();
-  const inventoryUuidToId = new Map<string, number>();
-  for (const row of inventory) {
-    inventoryIdToUuid.set(row.id, row.uuid);
-    inventoryUuidToId.set(row.uuid, row.id);
-  }
-  return {
-    itemTypeIdToUuid,
-    itemTypeUuidToId,
-    inventoryIdToUuid,
-    inventoryUuidToId,
-  };
-}
-
 export const migration057 = {
   name: '057_commission_json_fk_uuids',
   async up(driver: DatabaseDriver): Promise<void> {
@@ -57,7 +28,15 @@ export const migration057 = {
     );
     if (!tableExists) return;
 
-    const maps = await loadMaps(driver);
+    const itemTypes = await driver.all<{ id: number; uuid: string }>(
+      `SELECT id, uuid FROM item_types WHERE uuid IS NOT NULL`,
+    );
+    const inventory = await driver.all<{ id: number; uuid: string }>(
+      `SELECT id, uuid FROM inventory WHERE uuid IS NOT NULL`,
+    );
+    const itemTypeIdToUuid = new Map(itemTypes.map((r) => [r.id, r.uuid]));
+    const inventoryIdToUuid = new Map(inventory.map((r) => [r.id, r.uuid]));
+
     const rows = await driver.all<{
       id: number;
       uuid: string | null;
@@ -73,13 +52,22 @@ export const migration057 = {
     );
     try {
       for (const row of rows) {
-        const remapped = remapCommissionJsonBlobs(
-          row.ratesJson,
-          row.overridesJson,
-          maps,
-          { stampFromLocalIds: true },
+        const rates = stampCommissionRates(
+          parseCommissionRatesJson(row.ratesJson),
+          itemTypeIdToUuid,
         );
-        if (!remapped.changed) continue;
+        const overrides = stampCommissionOverrides(
+          parseCommissionOverridesJson(row.overridesJson),
+          inventoryIdToUuid,
+        );
+        const ratesJson = JSON.stringify(rates);
+        const overridesJson = JSON.stringify(overrides);
+        if (
+          ratesJson === row.ratesJson &&
+          overridesJson === row.overridesJson
+        ) {
+          continue;
+        }
 
         await driver.run(
           `UPDATE agent_commissions
@@ -87,15 +75,14 @@ export const migration057 = {
                overridesJson = @overridesJson,
                updatedAt = datetime(CURRENT_TIMESTAMP, 'localtime')
            WHERE id = @id`,
-          {
-            id: row.id,
-            ratesJson: remapped.ratesJson,
-            overridesJson: remapped.overridesJson,
-          },
+          { id: row.id, ratesJson, overridesJson },
         );
 
-        // only push images peers can remap; orphan-only rows would clobber
-        if (remapped.safeToPush && row.uuid) {
+        if (
+          row.uuid &&
+          commissionRatesFullyStamped(rates) &&
+          commissionOverridesFullyStamped(overrides)
+        ) {
           pushableIds.push(row.id);
         }
       }
