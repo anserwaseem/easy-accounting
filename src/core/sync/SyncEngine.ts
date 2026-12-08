@@ -4,6 +4,7 @@ import { rebuildDerivedState } from '../db/rebuildDerivedState';
 import type { CoreLogger } from '../ports';
 import { getCoreLogger } from '../ports';
 import { INITIAL_CHARTS } from '../utils/constants';
+import { remapCommissionJsonBlobs } from '../utils/commissionJsonFks';
 import { repairInvoiceEditedTimestamps } from './repairInvoiceTimestamps';
 import { seedOutboxFromLocalData } from './seedOutbox';
 import {
@@ -2040,6 +2041,13 @@ export class SyncEngine {
     if (!columns.includes('uuid')) columns.push('uuid');
     params.uuid = row.rowUuid;
 
+    // ratesJson / overridesJson embed local item_types / inventory ids.
+    // remap via stamped uuids so peers with different autoincrements still
+    // match commission rates to their own item types (see commissionJsonFks).
+    if (row.tableName === 'agent_commissions') {
+      await this.remapAgentCommissionJsonFks(params);
+    }
+
     // a split sale posts one journal per account. those share a bill number
     // and often the same discount, so they must not be dropped here. a ghost
     // copy is the same account debited again for the same amount; that is
@@ -2305,6 +2313,50 @@ export class SyncEngine {
       // takes over exactly as it did before this rule existed.
       throw error;
     }
+  }
+
+  /**
+   * rewrite `ratesJson` / `overridesJson` so embedded item_type / inventory
+   * ids are this device's local ids (resolved from stamped uuids). No-op when
+   * the blobs lack uuids — those rows stay broken until a peer that has
+   * matching local ids re-saves and pushes a stamped image.
+   */
+  private async remapAgentCommissionJsonFks(
+    params: Record<string, unknown>,
+  ): Promise<void> {
+    const itemTypes = await this.db.all<{ id: number; uuid: string }>(
+      `SELECT id, uuid FROM item_types WHERE uuid IS NOT NULL`,
+    );
+    const inventory = await this.db.all<{ id: number; uuid: string }>(
+      `SELECT id, uuid FROM inventory WHERE uuid IS NOT NULL`,
+    );
+
+    const itemTypeIdToUuid = new Map<number, string>();
+    const itemTypeUuidToId = new Map<string, number>();
+    for (const row of itemTypes) {
+      itemTypeIdToUuid.set(row.id, row.uuid);
+      itemTypeUuidToId.set(row.uuid, row.id);
+    }
+    const inventoryIdToUuid = new Map<number, string>();
+    const inventoryUuidToId = new Map<string, number>();
+    for (const row of inventory) {
+      inventoryIdToUuid.set(row.id, row.uuid);
+      inventoryUuidToId.set(row.uuid, row.id);
+    }
+
+    const ratesRaw =
+      typeof params.ratesJson === 'string' ? params.ratesJson : '[]';
+    const overridesRaw =
+      typeof params.overridesJson === 'string' ? params.overridesJson : '[]';
+    const remapped = remapCommissionJsonBlobs(ratesRaw, overridesRaw, {
+      itemTypeIdToUuid,
+      itemTypeUuidToId,
+      inventoryIdToUuid,
+      inventoryUuidToId,
+    });
+    if (!remapped.changed) return;
+    params.ratesJson = remapped.ratesJson;
+    params.overridesJson = remapped.overridesJson;
   }
 
   /**

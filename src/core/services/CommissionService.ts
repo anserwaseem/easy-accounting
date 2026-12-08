@@ -12,6 +12,13 @@ import type { DatabaseDriver } from '../db/driver';
 import { logErrors } from '../errorLogger';
 import type { JournalService } from './JournalService';
 import { SALE_RETURN_NUMBER_BASE } from '../../lib/saleReturnNumber';
+import {
+  parseCommissionOverridesJson,
+  parseCommissionRatesJson,
+  remapCommissionOverrides,
+  remapCommissionRates,
+  type CommissionJsonFkMaps,
+} from '../utils/commissionJsonFks';
 
 const SQL = {
   getAgentHead: `
@@ -140,35 +147,15 @@ export class CommissionService {
       };
     }
 
-    let rates: AgentCommissionConfig['rates'] = [];
-    let overrides: AgentCommissionConfig['overrides'] = [];
-
-    try {
-      const parsed = JSON.parse(row.ratesJson || '[]');
-      if (Array.isArray(parsed)) {
-        rates = parsed.map((r: Record<string, unknown>) => ({
-          itemTypeId: Number(r.itemTypeId),
-          percent: Number(r.percent ?? r.normalCommissionPct ?? 0),
-          netRatePercent: Number(
-            r.netRatePercent ?? r.netRateCommissionPct ?? 0,
-          ),
-        }));
-      }
-    } catch {
-      rates = [];
-    }
-
-    try {
-      const parsed = JSON.parse(row.overridesJson || '[]');
-      if (Array.isArray(parsed)) {
-        overrides = parsed.map((o: Record<string, unknown>) => ({
-          inventoryId: Number(o.inventoryId),
-          rupeesPerUnit: Number(o.rupeesPerUnit ?? 0),
-        }));
-      }
-    } catch {
-      overrides = [];
-    }
+    const maps = await this.loadCommissionJsonFkMaps();
+    const rates = remapCommissionRates(
+      parseCommissionRatesJson(row.ratesJson),
+      maps,
+    ).rates;
+    const overrides = remapCommissionOverrides(
+      parseCommissionOverridesJson(row.overridesJson),
+      maps,
+    ).overrides;
 
     return {
       id: row.id,
@@ -185,16 +172,32 @@ export class CommissionService {
   async saveCommissionConfig(
     config: AgentCommissionConfig,
   ): Promise<AgentCommissionConfig> {
+    const maps = await this.loadCommissionJsonFkMaps();
     const normalizedRates: AgentCommissionTypeRate[] = (config.rates || []).map(
       (r) => ({
         itemTypeId: Number(r.itemTypeId),
         percent: Number(r.percent ?? r.normalCommissionPct ?? 0),
         netRatePercent: Number(r.netRatePercent ?? r.netRateCommissionPct ?? 0),
+        ...(typeof r.itemTypeUuid === 'string' && r.itemTypeUuid.length > 0
+          ? { itemTypeUuid: r.itemTypeUuid }
+          : {}),
       }),
     );
+    const normalizedOverrides = (config.overrides || []).map((o) => ({
+      inventoryId: Number(o.inventoryId),
+      rupeesPerUnit: Number(o.rupeesPerUnit ?? 0),
+      ...(typeof o.inventoryUuid === 'string' && o.inventoryUuid.length > 0
+        ? { inventoryUuid: o.inventoryUuid }
+        : {}),
+    }));
 
-    const ratesJson = JSON.stringify(normalizedRates);
-    const overridesJson = JSON.stringify(config.overrides ?? []);
+    // stamp uuids so peers can remap local autoincrement ids on apply
+    const ratesJson = JSON.stringify(
+      remapCommissionRates(normalizedRates, maps).rates,
+    );
+    const overridesJson = JSON.stringify(
+      remapCommissionOverrides(normalizedOverrides, maps).overrides,
+    );
 
     await this.db.run(SQL.upsertCommissionConfig, {
       chartId: config.chartId,
@@ -205,6 +208,38 @@ export class CommissionService {
     });
 
     return this.getCommissionConfig(config.chartId);
+  }
+
+  private async loadCommissionJsonFkMaps(): Promise<CommissionJsonFkMaps> {
+    const itemTypes = await this.db.all<{ id: number; uuid: string | null }>(
+      `SELECT id, uuid FROM item_types WHERE uuid IS NOT NULL`,
+    );
+    const inventory = await this.db.all<{ id: number; uuid: string | null }>(
+      `SELECT id, uuid FROM inventory WHERE uuid IS NOT NULL`,
+    );
+
+    const itemTypeIdToUuid = new Map<number, string>();
+    const itemTypeUuidToId = new Map<string, number>();
+    for (const row of itemTypes) {
+      if (!row.uuid) continue;
+      itemTypeIdToUuid.set(row.id, row.uuid);
+      itemTypeUuidToId.set(row.uuid, row.id);
+    }
+
+    const inventoryIdToUuid = new Map<number, string>();
+    const inventoryUuidToId = new Map<string, number>();
+    for (const row of inventory) {
+      if (!row.uuid) continue;
+      inventoryIdToUuid.set(row.id, row.uuid);
+      inventoryUuidToId.set(row.uuid, row.id);
+    }
+
+    return {
+      itemTypeIdToUuid,
+      itemTypeUuidToId,
+      inventoryIdToUuid,
+      inventoryUuidToId,
+    };
   }
 
   async getCommissionReport(
