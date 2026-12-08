@@ -829,7 +829,7 @@ const AgentCommissionReportPage: React.FC = () => {
     };
 
     exportReportWorkbook(
-      [salesBreakdownSheet, salesInvoicesSheet, summarySheet, detailSheet],
+      [summarySheet, salesBreakdownSheet, salesInvoicesSheet, detailSheet],
       `commission_${report.agentName}_${report.startDate}_${report.endDate}.xlsx`,
     );
   };
@@ -1438,15 +1438,6 @@ const AgentCommissionReportPage: React.FC = () => {
 
             {/* TAB 1: Statement Overview */}
             <TabsContent value="statement" className="space-y-4">
-              <SalesBreakdownCard
-                totalCharged={report.totalCharged}
-                breakdown={report.salesBreakdown}
-                dateSubtitle={`${formatInvoiceDate(
-                  report.startDate,
-                )} to ${formatInvoiceDate(report.endDate)}`}
-                formatMoney={formatMoney}
-              />
-
               {/* Rate Tiers Table */}
               <Card className="shadow-none border">
                 <CardHeader className="py-3 px-4 border-b bg-muted/10">
@@ -1534,6 +1525,15 @@ const AgentCommissionReportPage: React.FC = () => {
                   </Table>
                 </div>
               </Card>
+
+              <SalesBreakdownCard
+                totalCharged={report.totalCharged}
+                breakdown={report.salesBreakdown}
+                dateSubtitle={`${formatInvoiceDate(
+                  report.startDate,
+                )} to ${formatInvoiceDate(report.endDate)}`}
+                formatMoney={formatMoney}
+              />
 
               {/* Adjustments Section */}
               <Card className="shadow-none border">
