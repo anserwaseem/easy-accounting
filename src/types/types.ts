@@ -835,6 +835,8 @@ export type BackupOperationProgressEvent = {
 
 export interface AgentCommissionTypeRate {
   itemTypeId: number;
+  /** stable across devices; required in stored ratesJson for sync remap */
+  itemTypeUuid?: string;
   percent: number;
   netRatePercent: number;
   normalCommissionPct?: number;
@@ -843,6 +845,8 @@ export interface AgentCommissionTypeRate {
 
 export interface AgentCommissionSkuOverride {
   inventoryId: number;
+  /** stable across devices; required in stored overridesJson for sync remap */
+  inventoryUuid?: string;
   rupeesPerUnit: number;
 }
 

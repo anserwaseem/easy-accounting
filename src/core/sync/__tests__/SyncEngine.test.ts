@@ -22,6 +22,7 @@
  */
 import type { Invoice, InvoiceItem, InvoiceType } from 'types';
 import { INITIAL_CHARTS } from '../../utils/constants';
+import { CommissionService } from '../../services/CommissionService';
 import { repairInvoiceEditedTimestamps } from '../repairInvoiceTimestamps';
 import { SyncEngine } from '../SyncEngine';
 import type { OutboxEntry, SyncTransport } from '../transport';
@@ -2530,6 +2531,89 @@ describe('SyncEngine convergence', () => {
     expect(applied!.createdAt).toBeTruthy();
     expect(applied!.updatedAt).toBeTruthy();
     expect(applied!.createdAt).toContain('2026-10-27');
+
+    a.db.close();
+    b.db.close();
+  });
+
+  it('resolves synced agent_commissions rates to peer local itemType ids via uuid', async () => {
+    const server = new MockSyncServer();
+    const a = await makeDevice(
+      'commission-origin',
+      server.createDeviceTransport('A'),
+    );
+    const b = await makeDevice(
+      'commission-peer',
+      server.createDeviceTransport('B'),
+    );
+
+    // bump B autoincrement so synced type gets a different local id
+    b.db
+      .prepare(`INSERT INTO item_types (name, isActive) VALUES ('Dummy1', 1)`)
+      .run();
+    b.db
+      .prepare(`INSERT INTO item_types (name, isActive) VALUES ('Dummy2', 1)`)
+      .run();
+    b.db
+      .prepare(`INSERT INTO item_types (name, isActive) VALUES ('Dummy3', 1)`)
+      .run();
+
+    await seedChart(a);
+    await a.pricing.insertItemType('F');
+    const aType = await a.driver.get<{ id: number; uuid: string }>(
+      `SELECT id, uuid FROM item_types WHERE name = 'F'`,
+    );
+
+    const parent = await a.driver.get<{ id: number }>(
+      `SELECT id FROM chart WHERE name = 'Current Asset' AND parentId IS NULL`,
+    );
+    a.db
+      .prepare(
+        `INSERT INTO chart (name, type, parentId) VALUES ('Shahbaz Parties', 'Asset', ?)`,
+      )
+      .run(parent!.id);
+    const aAgent = await a.driver.get<{ id: number; uuid: string }>(
+      `SELECT id, uuid FROM chart WHERE name = 'Shahbaz Parties'`,
+    );
+
+    const aCommission = new CommissionService({
+      db: a.driver,
+      journalService: a.journal,
+    });
+    await aCommission.saveCommissionConfig({
+      chartId: aAgent!.id,
+      payableAccountId: null,
+      expenseAccountId: null,
+      rates: [{ itemTypeId: aType!.id, percent: 5, netRatePercent: 5 }],
+      overrides: [],
+    });
+
+    await a.engine.syncOnce();
+    await b.engine.syncOnce();
+
+    const bType = await b.driver.get<{ id: number }>(
+      `SELECT id FROM item_types WHERE uuid = ?`,
+      [aType!.uuid],
+    );
+    expect(bType!.id).not.toBe(aType!.id);
+
+    const bAgent = await b.driver.get<{ id: number }>(
+      `SELECT id FROM chart WHERE uuid = ?`,
+      [aAgent!.uuid],
+    );
+    const bCommission = new CommissionService({
+      db: b.driver,
+      journalService: b.journal,
+    });
+    const config = await bCommission.getCommissionConfig(bAgent!.id);
+    expect(config.rates).toEqual([
+      {
+        itemTypeId: bType!.id,
+        itemTypeUuid: aType!.uuid,
+        percent: 5,
+        netRatePercent: 5,
+      },
+    ]);
 
     a.db.close();
     b.db.close();

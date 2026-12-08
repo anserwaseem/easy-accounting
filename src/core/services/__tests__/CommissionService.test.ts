@@ -71,13 +71,114 @@ describe('CommissionService', () => {
     expect(saved.payableAccountId).toBe(101);
     expect(saved.expenseAccountId).toBe(201);
     expect(saved.rates).toHaveLength(2);
-    expect(saved.rates[0]).toEqual({
-      itemTypeId: 1,
-      percent: 5.0,
-      netRatePercent: 2.5,
-    });
+    expect(saved.rates[0]).toEqual(
+      expect.objectContaining({
+        itemTypeId: 1,
+        percent: 5.0,
+        netRatePercent: 2.5,
+      }),
+    );
     expect(saved.overrides).toEqual([
-      { inventoryId: 301, rupeesPerUnit: 15.0 },
+      expect.objectContaining({ inventoryId: 301, rupeesPerUnit: 15.0 }),
+    ]);
+
+    db.close();
+  });
+
+  it('resolves peer ratesJson itemTypeIds via stamped itemTypeUuid', async () => {
+    const db = new Database(':memory:');
+    const driver = new BetterSqliteDriver(db);
+    await bootstrapDatabase(driver);
+    const { commission } = createCore(db);
+
+    const type = db
+      .prepare(`INSERT INTO item_types (name, isActive) VALUES ('F', 1)`)
+      .run();
+    const localTypeId = Number(type.lastInsertRowid);
+    const typeUuid = (
+      db
+        .prepare(`SELECT uuid FROM item_types WHERE id = ?`)
+        .get(localTypeId) as { uuid: string }
+    ).uuid;
+
+    const chart = db
+      .prepare(
+        `INSERT INTO chart (name, type, parentId) VALUES ('Shahbaz Parties', 'Asset', 2)`,
+      )
+      .run();
+    const chartId = Number(chart.lastInsertRowid);
+
+    // simulate a synced image that still carries the writer's local id (1)
+    // but includes the stable uuid for this device's type (local id differs)
+    db.prepare(
+      `INSERT INTO agent_commissions (chartId, ratesJson, overridesJson)
+       VALUES (?, ?, '[]')`,
+    ).run(
+      chartId,
+      JSON.stringify([
+        {
+          itemTypeId: 1,
+          itemTypeUuid: typeUuid,
+          percent: 5,
+          netRatePercent: 5,
+        },
+      ]),
+    );
+
+    const config = await commission.getCommissionConfig(chartId);
+    expect(config.rates).toEqual([
+      {
+        itemTypeId: localTypeId,
+        itemTypeUuid: typeUuid,
+        percent: 5,
+        netRatePercent: 5,
+      },
+    ]);
+
+    db.close();
+  });
+
+  it('stamps itemTypeUuid into ratesJson on save', async () => {
+    const db = new Database(':memory:');
+    const driver = new BetterSqliteDriver(db);
+    await bootstrapDatabase(driver);
+    const { commission } = createCore(db);
+
+    const type = db
+      .prepare(`INSERT INTO item_types (name, isActive) VALUES ('T', 1)`)
+      .run();
+    const itemTypeId = Number(type.lastInsertRowid);
+    const typeUuid = (
+      db
+        .prepare(`SELECT uuid FROM item_types WHERE id = ?`)
+        .get(itemTypeId) as { uuid: string }
+    ).uuid;
+
+    const chart = db
+      .prepare(
+        `INSERT INTO chart (name, type, parentId) VALUES ('Ijaz Parties', 'Asset', 2)`,
+      )
+      .run();
+    const chartId = Number(chart.lastInsertRowid);
+
+    await commission.saveCommissionConfig({
+      chartId,
+      payableAccountId: null,
+      expenseAccountId: null,
+      rates: [{ itemTypeId, percent: 4, netRatePercent: 4 }],
+      overrides: [],
+    });
+
+    const raw = db
+      .prepare(`SELECT ratesJson FROM agent_commissions WHERE chartId = ?`)
+      .get(chartId) as { ratesJson: string };
+    expect(JSON.parse(raw.ratesJson)).toEqual([
+      {
+        itemTypeId,
+        itemTypeUuid: typeUuid,
+        percent: 4,
+        netRatePercent: 4,
+      },
     ]);
 
     db.close();
