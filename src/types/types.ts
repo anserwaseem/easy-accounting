@@ -900,6 +900,53 @@ export interface CommissionReportBucket {
   lines: CommissionReportItemLine[];
 }
 
+/** minimal line fields for sales mix (item type × invoice discount / net rate) */
+export interface CommissionSalesBreakdownLine {
+  invoiceId: number;
+  invoiceNumber: number;
+  invoiceDate: string;
+  accountName: string;
+  accountCode?: string | null;
+  itemTypeId: number | null;
+  itemTypeName: string;
+  quantity: number;
+  discount: number;
+  netPrice: number | null;
+  chargedAmount: number;
+}
+
+/** one sale invoice contributing to a sales-breakdown row */
+export interface CommissionSalesBreakdownInvoice {
+  invoiceId: number;
+  invoiceNumber: number;
+  invoiceDate: string;
+  accountName: string;
+  accountCode?: string | null;
+  quantity: number;
+  chargedAmount: number;
+}
+
+export interface CommissionSalesDiscountSlice {
+  /** discount = invoice % off; net_rate = charged via netPrice */
+  kind: 'discount' | 'net_rate';
+  /** set when kind is discount; null for net_rate */
+  discountPercent: number | null;
+  totalCharged: number;
+  totalQty: number;
+  invoiceCount: number;
+  invoices: CommissionSalesBreakdownInvoice[];
+}
+
+export interface CommissionSalesTypeBreakdown {
+  itemTypeId: number | null;
+  itemTypeName: string;
+  totalCharged: number;
+  totalQty: number;
+  invoiceCount: number;
+  invoices: CommissionSalesBreakdownInvoice[];
+  slices: CommissionSalesDiscountSlice[];
+}
+
 export interface AgentCommissionSettlement {
   id: number;
   chartId: number;
@@ -928,6 +975,8 @@ export interface AgentCommissionReport {
   grossCommission: number;
   missingRateItemTypes: string[];
   buckets: CommissionReportBucket[];
+  /** customer pricing mix: item type → invoice discount % / net rate */
+  salesBreakdown: CommissionSalesTypeBreakdown[];
   settlement?: AgentCommissionSettlement | null;
 }
 

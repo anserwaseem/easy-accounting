@@ -420,6 +420,57 @@ describe('CommissionService', () => {
     const missingBucket = report.buckets.find((b) => b.ruleType === 'missing');
     expect(missingBucket?.totalCommission).toBe(0);
 
+    // sales mix: item type → invoice discount % / net rate (not commission %)
+    expect(report.salesBreakdown).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          itemTypeName: 'F',
+          totalCharged: 900,
+          totalQty: 10,
+          invoiceCount: 1,
+          slices: [
+            expect.objectContaining({
+              kind: 'discount',
+              discountPercent: 10,
+              totalCharged: 900,
+              totalQty: 10,
+              invoiceCount: 1,
+            }),
+          ],
+        }),
+        expect.objectContaining({
+          itemTypeName: 'T',
+          totalCharged: 2350,
+          totalQty: 9,
+          invoiceCount: 1,
+          slices: [
+            expect.objectContaining({
+              kind: 'net_rate',
+              discountPercent: null,
+              totalCharged: 2350,
+              totalQty: 9,
+              invoiceCount: 1,
+            }),
+          ],
+        }),
+        expect.objectContaining({
+          itemTypeName: 'Unconfigured',
+          totalCharged: 100,
+          totalQty: 2,
+          invoiceCount: 1,
+          slices: [
+            expect.objectContaining({
+              kind: 'discount',
+              discountPercent: 0,
+              totalCharged: 100,
+              totalQty: 2,
+              invoiceCount: 1,
+            }),
+          ],
+        }),
+      ]),
+    );
+
     db.close();
   });
 

@@ -37,6 +37,37 @@ export const printAgentCommissionIframe = (
   );
   const netCommission = report.grossCommission + totalAdjustments;
 
+  const salesBreakdownUniqueInvoices = new Set(
+    (report.salesBreakdown ?? []).flatMap((row) =>
+      row.invoices.map((inv) => inv.invoiceId),
+    ),
+  ).size;
+
+  const salesBreakdownRows = (report.salesBreakdown ?? [])
+    .flatMap((typeRow) => {
+      const typeKey = `${typeRow.itemTypeName} sales`;
+      const typeHtml = `<tr class="footer-row">
+      <td>${escape(typeKey)}</td>
+      <td class="num">${escape(typeRow.totalQty.toLocaleString())}</td>
+      <td class="num">${escape(String(typeRow.invoiceCount))}</td>
+      <td class="num">${escape(formatMoney(typeRow.totalCharged))}</td>
+    </tr>`;
+      const sliceHtml = typeRow.slices.map((slice) => {
+        const label =
+          slice.kind === 'net_rate'
+            ? 'Net rate'
+            : `${slice.discountPercent ?? 0}%`;
+        return `<tr>
+      <td style="padding-left: 16px;">${escape(label)}</td>
+      <td class="num">${escape(slice.totalQty.toLocaleString())}</td>
+      <td class="num">${escape(String(slice.invoiceCount))}</td>
+      <td class="num">${escape(formatMoney(slice.totalCharged))}</td>
+    </tr>`;
+      });
+      return [typeHtml, ...sliceHtml];
+    })
+    .join('');
+
   // Buckets table rows
   const bucketRows = report.buckets
     .map(
@@ -63,10 +94,37 @@ export const printAgentCommissionIframe = (
           .join('')
       : '';
 
+  const salesInvoiceDetailRows = (report.salesBreakdown ?? [])
+    .flatMap((typeRow) =>
+      typeRow.slices.flatMap((slice) => {
+        const discountLabel =
+          slice.kind === 'net_rate'
+            ? 'Net rate'
+            : `${slice.discountPercent ?? 0}%`;
+        return slice.invoices.map(
+          (inv) => `<tr>
+      <td>${escape(typeRow.itemTypeName)}</td>
+      <td class="fit">${escape(discountLabel)}</td>
+      <td class="fit">${escape(formatDisplayDate(inv.invoiceDate))}</td>
+      <td class="fit num">${inv.invoiceNumber}</td>
+      <td>${escape(inv.accountName)}${
+        inv.accountCode ? ` (${escape(inv.accountCode)})` : ''
+      }</td>
+      <td class="num">${escape(inv.quantity.toLocaleString())}</td>
+      <td class="num">${escape(formatMoney(inv.chargedAmount))}</td>
+    </tr>`,
+        );
+      }),
+    )
+    .join('');
+
   // Optional line items table
   let lineItemsHtml = '';
   if (includeLineItems) {
-    const allLines = report.buckets.flatMap((b) => b.lines);
+    // newest first — same as the By Invoice / All Line Items tabs
+    const allLines = report.buckets
+      .flatMap((b) => b.lines)
+      .sort((a, b) => b.invoiceNumber - a.invoiceNumber);
     const lineRows = allLines
       .map(
         (line, idx) => `<tr>
@@ -233,6 +291,56 @@ export const printAgentCommissionIframe = (
       )}</div>
     </div>
   </div>
+
+  ${
+    salesBreakdownRows
+      ? `
+  <h2 style="font-size: 12px; margin-bottom: 6px;">Sales by Item Type &amp; Discount</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Type / Discount</th>
+        <th class="num">Units</th>
+        <th class="num">Invoices</th>
+        <th class="num">Sales Charged</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${salesBreakdownRows}
+      <tr class="footer-row">
+        <td>Total sales</td>
+        <td class="num">${report.totalQty.toLocaleString()}</td>
+        <td class="num">${salesBreakdownUniqueInvoices}</td>
+        <td class="num">Rs. ${formatMoney(report.totalCharged)}</td>
+      </tr>
+    </tbody>
+  </table>
+  ${
+    salesInvoiceDetailRows
+      ? `
+  <h2 style="font-size: 12px; margin: 14px 0 6px;">Sales Invoices by Type &amp; Discount</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Type</th>
+        <th class="fit">Discount</th>
+        <th class="fit">Date</th>
+        <th class="fit">Sale #</th>
+        <th>Customer</th>
+        <th class="num">Units</th>
+        <th class="num">Charged</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${salesInvoiceDetailRows}
+    </tbody>
+  </table>
+  `
+      : ''
+  }
+  `
+      : ''
+  }
 
   <h2 style="font-size: 12px; margin-bottom: 6px;">Commission Rates Breakdown</h2>
   <table>
