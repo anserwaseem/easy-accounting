@@ -7,7 +7,7 @@ import {
 import type { LedgerView } from '@/types';
 import { extractJournalIdFromParticulars } from '@/shared/journalParticulars';
 import { formatJournalDiscountLabel } from '@/lib/journalDiscountLabel';
-import { formatDisplayDate } from '@/lib/displayDate';
+import { buildLocalizedDateHtml } from '@/lib/displayDate';
 import { printStyles } from '../components/printStyles';
 import { formatLedgerParticularsForExport } from './formatLedgerParticulars';
 import { ledgerPrintStyles } from './ledgerPrintStyles';
@@ -63,13 +63,17 @@ const buildLedgerTableBodyHtml = (
   rows: LedgerView[],
   debitCreditZeroLabel: string,
   visibleColumns: ReadonlySet<string>,
+  language: 'en' | 'ur',
 ): string => {
   return rows
     .map((row) => {
       const cells: string[] = [];
       if (visibleColumns.has('date'))
+        // same DateCell methodology: LTR-isolate day/year in Urdu
         cells.push(
-          `<td>${row.date ? escape(formatDisplayDate(row.date)) : ''}</td>`,
+          `<td>${
+            row.date ? buildLocalizedDateHtml(row.date, language, escape) : ''
+          }</td>`,
         );
       if (visibleColumns.has('particulars'))
         cells.push(
@@ -164,6 +168,7 @@ export const printLedgerReportIframe = (options: LedgerReportPrintOptions) => {
     rows,
     debitCreditZeroLabel,
     visibleColumns,
+    language,
   );
   const footerDebit = escape(
     getFormattedCurrency(totals.totalDebit).replace(currency, '').trim(),

@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3';
 import { BetterSqliteDriver } from '../../../../main/adapters/BetterSqliteDriver';
 import { bootstrapDatabase } from '../../bootstrap';
-import { migration058 } from '../058_tour_collection_commission';
+import { migration059 } from '../059_tour_collection_commission';
 
 jest.mock('electron-log', () => ({
   error: jest.fn(),
@@ -40,7 +40,7 @@ describe('core migration 058 (tour collection commission)', () => {
   });
 
   it('is idempotent', async () => {
-    await expect(migration058.up(driver)).resolves.toBeUndefined();
+    await expect(migration059.up(driver)).resolves.toBeUndefined();
   });
 
   it('captures insert', () => {

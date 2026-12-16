@@ -38,8 +38,8 @@ function timestampTriggersSql(table: string): string {
   `;
 }
 
-export const migration058 = {
-  name: '058_tour_collection_commission',
+export const migration059 = {
+  name: '059_tour_collection_commission',
   async up(driver: DatabaseDriver): Promise<void> {
     const cols = await driver.all<{ name: string }>(
       `PRAGMA table_info("agent_commissions")`,
@@ -80,25 +80,25 @@ export const migration058 = {
     );
 
     for (const table of CHANGED_TABLES) {
-      // eslint-disable-next-line no-await-in-loop
+       
       await driver.exec(
         `DROP TRIGGER IF EXISTS "after_insert_${table}_add_timestamp"`,
       );
-      // eslint-disable-next-line no-await-in-loop
+       
       await driver.exec(
         `DROP TRIGGER IF EXISTS "after_update_${table}_add_timestamp"`,
       );
-      // eslint-disable-next-line no-await-in-loop
+       
       await driver.exec(timestampTriggersSql(table));
 
-      // eslint-disable-next-line no-await-in-loop
+       
       for (const op of ['insert', 'update', 'delete']) {
-        // eslint-disable-next-line no-await-in-loop
+         
         await driver.exec(
           `DROP TRIGGER IF EXISTS "trg_sync_capture_${table}_${op}"`,
         );
       }
-      // eslint-disable-next-line no-await-in-loop
+       
       await createCaptureTriggers(driver, table);
     }
   },

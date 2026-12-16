@@ -5,7 +5,7 @@
  * came from a newer app. Identity is the full `name` string.
  *
  * `DESKTOP_MIGRATION_NAMES` = frozen `001.js`–`028.js`.
- * `CORE_MIGRATION_NAMES` = `029_…`–`053_…` (next unused `054_…`).
+ * `CORE_MIGRATION_NAMES` = `029_…`–`057_…` (next unused `058_…`).
  * Keep both lists in lockstep with those sources —
  * `knownMigrations.test.ts` fails if they drift.
  *
@@ -74,8 +74,9 @@ export const CORE_MIGRATION_NAMES: readonly string[] = [
   '054_optimize_journal_entry_pairs',
   '055_performance_indexes',
   '056_additional_performance_indexes',
-  '057_cheques',
-  '058_tour_collection_commission',
+  '057_commission_json_fk_uuids',
+  '058_cheques',
+  '059_tour_collection_commission',
 ];
 
 export function knownMigrationNames(): Set<string> {

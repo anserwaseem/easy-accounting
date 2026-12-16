@@ -7,6 +7,7 @@ import {
 } from '@/renderer/shad/ui/tooltip';
 import { Card } from '@/renderer/shad/ui/card';
 import { cn } from '@/renderer/lib/utils';
+import { DateCell } from '@/renderer/components/common/DateCell';
 import { EmptyState, LoadingState } from '../components';
 import {
   collectionSheetDiscountLines,
@@ -190,8 +191,7 @@ export const CollectionSheetTable: React.FC<CollectionSheetTableProps> = ({
                 {isVisible('billDate') ? (
                   <th
                     rowSpan={span}
-                    dir="ltr"
-                    className={cn(headCell, 'text-left whitespace-nowrap')}
+                    className={cn(headCell, 'text-start whitespace-nowrap')}
                   >
                     {headers.billDate}
                   </th>
@@ -315,7 +315,7 @@ export const CollectionSheetTable: React.FC<CollectionSheetTableProps> = ({
                         {tour.name}
                       </span>
                       <span className="block whitespace-nowrap text-[10px] leading-tight text-muted-foreground">
-                        {tourColumnRange(tour)}
+                        {tourColumnRange(tour, language)}
                         {tour.clipped ? ' (part)' : ''}
                       </span>
                     </th>
@@ -376,10 +376,13 @@ export const CollectionSheetTable: React.FC<CollectionSheetTableProps> = ({
                   ) : null}
                   {isVisible('billDate') ? (
                     <td
-                      dir="ltr"
-                      className={cn(bodyCell, 'whitespace-nowrap text-left')}
+                      className={cn(bodyCell, 'whitespace-nowrap text-start')}
                     >
-                      {row.billDate}
+                      {/* same DateCell methodology as Urdu ledger / invoice */}
+                      <DateCell
+                        value={row.billDate || null}
+                        language={language}
+                      />
                     </td>
                   ) : null}
                   {isVisible('billPercentage') ? (

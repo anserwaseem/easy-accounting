@@ -19,7 +19,7 @@ import {
 } from '@/renderer/shad/ui/datePicker';
 import type { LedgerView } from '@/types';
 import { extractJournalIdFromParticulars } from '@/shared/journalParticulars';
-import { formatDisplayDate } from '@/lib/displayDate';
+import { formatLocalizedDisplayDate } from '@/lib/displayDate';
 import { ReportColumnsMenu } from '@/renderer/components/ReportColumnsMenu';
 import { useReportColumnVisibility } from '@/renderer/hooks/useReportColumnVisibility';
 import { loadSavedFilters } from '@/renderer/lib/reportFilters';
@@ -50,8 +50,12 @@ const buildLedgerReportPayload = (
   includeTierBreakdown: boolean = false,
   language: 'en' | 'ur' = 'en',
 ): ReportExportPayload<LedgerReportRow> => {
-  const fromStr = dateRange?.from ? formatDisplayDate(dateRange.from) : '';
-  const toStr = dateRange?.to ? formatDisplayDate(dateRange.to) : '';
+  const fromStr = dateRange?.from
+    ? formatLocalizedDisplayDate(dateRange.from, language)
+    : '';
+  const toStr = dateRange?.to
+    ? formatLocalizedDisplayDate(dateRange.to, language)
+    : '';
   const subtitle = `${accountName} — ${fromStr} to ${toStr}`;
 
   return {
@@ -65,8 +69,9 @@ const buildLedgerReportPayload = (
     columns: [
       {
         key: 'date',
+        // pre-localized in export rows; string avoids re-running English formatDisplayDate
         header: ledgerReportLabels(language).date,
-        format: 'date',
+        format: 'string',
         width: 14,
       },
       {
@@ -136,9 +141,10 @@ const buildNarrationForExport = (row: LedgerView): string => {
 const buildLedgerReportExportRows = (
   rows: LedgerView[],
   particularsMode: LedgerParticularsExportMode,
+  language: 'en' | 'ur' = 'en',
 ): LedgerReportRow[] =>
   rows.map((row) => ({
-    date: row.date,
+    date: row.date ? formatLocalizedDisplayDate(row.date, language) : '',
     particulars: formatLedgerParticularsForExport(row, particularsMode),
     tierBreakdown: row.tierBreakdown ?? '',
     narration: buildNarrationForExport(row),
@@ -216,6 +222,7 @@ const LedgerReportPage = () => {
         const exportRows = buildLedgerReportExportRows(
           ledgerEntries,
           particularsMode,
+          language,
         );
         const payload = buildLedgerReportPayload(
           exportRows,
@@ -265,9 +272,10 @@ const LedgerReportPage = () => {
 
   const dateSubtitle =
     dateRange?.from && dateRange?.to
-      ? `${formatDisplayDate(dateRange.from)} – ${formatDisplayDate(
-          dateRange.to,
-        )}`
+      ? `${formatLocalizedDisplayDate(
+          dateRange.from,
+          language,
+        )} – ${formatLocalizedDisplayDate(dateRange.to, language)}`
       : '';
 
   return (

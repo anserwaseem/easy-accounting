@@ -1,7 +1,11 @@
 import { format } from 'date-fns';
 import { sumBy, trim } from 'lodash';
 import { getFixedNumber } from '@/renderer/lib/utils';
-import { formatDisplayDate, formatDisplayDayMonth } from '@/lib/displayDate';
+import {
+  formatLocalizedDisplayDate,
+  formatLocalizedDisplayDayMonth,
+  type DisplayDateLocale,
+} from '@/lib/displayDate';
 import { formatJournalDiscountLabel } from '@/lib/journalDiscountLabel';
 import {
   buildPartyTypingContext,
@@ -153,8 +157,11 @@ export const signedSheetBalance = (
 const isZeroBalance = (balance: number): boolean =>
   getFixedNumber(balance, 2) === 0;
 
-/** the bill's calendar day, in the app-wide display format. */
-export const formatBillDate = (raw: string): string => formatDisplayDate(raw);
+/** the bill's calendar day; Urdu uses month names like invoice print. */
+export const formatBillDate = (
+  raw: string | Date,
+  language: DisplayDateLocale = 'en',
+): string => formatLocalizedDisplayDate(raw, language);
 
 const billSortKey = (raw: string): string => {
   const trimmed = trim(raw);
@@ -656,7 +663,8 @@ export const buildCollectionSheetRows = (
         code: shop.display.code,
         codeDisplay: sameCode ? '//' : shop.display.code,
         billNumber: String(bill.invoiceNumber),
-        billDate: formatBillDate(bill.date),
+        // keep the stored date raw; DateCell / print / export localize at the edge
+        billDate: bill.date,
         discountPortions: bill.discountPortions,
         // same rounding as the invoice screen: nearest rupee on the bill total
         balance: Math.round(bill.amount || 0),
@@ -730,13 +738,21 @@ export interface CollectionSheetTourColumn {
 }
 
 /** just the tour window, e.g. "01 Apr–26 Apr"; the narrow header stacks this under the tour name */
-export const tourColumnRange = (tour: CollectionSheetTourColumn): string => {
-  const end = tour.endDate ? formatDisplayDayMonth(tour.endDate) : '…';
-  return `${formatDisplayDayMonth(tour.startDate)}–${end}`;
+export const tourColumnRange = (
+  tour: CollectionSheetTourColumn,
+  language: CollectionSheetLanguage = 'en',
+): string => {
+  const end = tour.endDate
+    ? formatLocalizedDisplayDayMonth(tour.endDate, language)
+    : '…';
+  return `${formatLocalizedDisplayDayMonth(tour.startDate, language)}–${end}`;
 };
 
 /** "Aug 2026 · 27 Jul–30 Aug"; a running tour shows "…" for its end, a clipped one "(part)" */
-export const tourColumnHeader = (tour: CollectionSheetTourColumn): string => {
+export const tourColumnHeader = (
+  tour: CollectionSheetTourColumn,
+  language: CollectionSheetLanguage = 'en',
+): string => {
   const part = tour.clipped ? ' (part)' : '';
-  return `${tour.name} · ${tourColumnRange(tour)}${part}`;
+  return `${tour.name} · ${tourColumnRange(tour, language)}${part}`;
 };

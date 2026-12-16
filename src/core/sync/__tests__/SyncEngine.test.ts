@@ -22,6 +22,7 @@
  */
 import type { Invoice, InvoiceItem, InvoiceType } from 'types';
 import { INITIAL_CHARTS } from '../../utils/constants';
+import { CommissionService } from '../../services/CommissionService';
 import { repairInvoiceEditedTimestamps } from '../repairInvoiceTimestamps';
 import { SyncEngine } from '../SyncEngine';
 import type { OutboxEntry, SyncTransport } from '../transport';
@@ -84,7 +85,6 @@ describe('SyncEngine convergence', () => {
         journalEntries: [
           { accountId: cash, debitAmount: 250, creditAmount: 0 },
           { accountId: sale, debitAmount: 0, creditAmount: 250 },
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         ] as any,
       }),
     );
@@ -180,7 +180,6 @@ describe('SyncEngine convergence', () => {
       name: 'Cash In Hand',
       headName: 'Current Asset',
       ...defaultAccountFields,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any);
 
     // Delete: Spare has no journal entries, so it's deletable.
@@ -379,7 +378,6 @@ describe('SyncEngine convergence', () => {
         journalEntries: [
           { accountId: cash, debitAmount: 400, creditAmount: 0 },
           { accountId: sale, debitAmount: 0, creditAmount: 400 },
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         ] as any,
       }),
     );
@@ -647,7 +645,6 @@ describe('SyncEngine convergence', () => {
     // log's tail and get "pulled" straight back only to be echo-suppressed).
     const tailSize = 50;
     for (let i = 0; i < tailSize; i += 1) {
-      // eslint-disable-next-line no-await-in-loop
       await insertAccount(a, `Tail${i}`, 'Current Asset');
     }
 
@@ -725,17 +722,17 @@ describe('SyncEngine convergence', () => {
     for (let i = 0; i < 16; i += 1) {
       if (i % 2 === 0) {
         const name = `AcctA${i}`;
-        // eslint-disable-next-line no-await-in-loop
+
         await insertAccount(a, name, 'Current Asset');
-        // eslint-disable-next-line no-await-in-loop
+
         await a.engine.syncOnce();
         accountNames.push(name);
         aAccountCount += 1;
       } else {
         const name = `AcctB${i}`;
-        // eslint-disable-next-line no-await-in-loop
+
         await insertAccount(b, name, 'Current Asset');
-        // eslint-disable-next-line no-await-in-loop
+
         await bEngine.syncOnce();
         accountNames.push(name);
       }
@@ -748,12 +745,11 @@ describe('SyncEngine convergence', () => {
 
     await assertTableConverged(a, b, 'account');
     for (const name of accountNames) {
-      // eslint-disable-next-line no-await-in-loop
       const onA = await a.driver.get<{ c: number }>(
         `SELECT COUNT(*) AS c FROM account WHERE name = @name`,
         { name },
       );
-      // eslint-disable-next-line no-await-in-loop
+
       const onB = await b.driver.get<{ c: number }>(
         `SELECT COUNT(*) AS c FROM account WHERE name = @name`,
         { name },
@@ -945,7 +941,6 @@ describe('SyncEngine convergence', () => {
         journalEntries: [
           { accountId: cash, debitAmount: 500, creditAmount: 0 },
           { accountId: sale, debitAmount: 0, creditAmount: 500 },
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         ] as any,
       }),
     );
@@ -974,7 +969,6 @@ describe('SyncEngine convergence', () => {
       name: 'Cash In Hand',
       headName: 'Current Asset',
       ...defaultAccountFields,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any);
     await a.engine.syncOnce();
     await b.engine.syncOnce();
@@ -1138,7 +1132,6 @@ describe('SyncEngine convergence', () => {
         journalEntries: [
           { accountId: cash, debitAmount: 200, creditAmount: 0 },
           { accountId: saleAccountId, debitAmount: 0, creditAmount: 200 },
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         ] as any,
       }),
     );
@@ -1176,9 +1169,7 @@ describe('SyncEngine convergence', () => {
             price: 50,
             discountedPrice: 150,
           },
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         ] as any,
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
       } as any,
     );
 
@@ -1448,7 +1439,7 @@ describe('SyncEngine convergence', () => {
     const transportPeer = server.createDeviceTransport('peer');
     for (const gen of [1, 2] as const) {
       const placeholderUserUuid = `peer-placeholder-gen${gen}-user`;
-      // eslint-disable-next-line no-await-in-loop
+
       await transportPeer.push([
         {
           idempotencyKey: `peer-gen${gen}-user`,
@@ -1659,7 +1650,6 @@ describe('SyncEngine convergence', () => {
         journalEntries: [
           { accountId: cash, debitAmount: 300, creditAmount: 0 },
           { accountId: sale, debitAmount: 0, creditAmount: 300 },
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         ] as any,
       }),
     );
@@ -1796,7 +1786,6 @@ describe('SyncEngine convergence', () => {
         journalEntries: [
           { accountId: cash, debitAmount: 500, creditAmount: 0 },
           { accountId: sale, debitAmount: 0, creditAmount: 500 },
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
         ] as any,
       }),
     );
@@ -2542,6 +2531,89 @@ describe('SyncEngine convergence', () => {
     expect(applied!.createdAt).toBeTruthy();
     expect(applied!.updatedAt).toBeTruthy();
     expect(applied!.createdAt).toContain('2026-10-27');
+
+    a.db.close();
+    b.db.close();
+  });
+
+  it('resolves synced agent_commissions rates to peer local itemType ids via uuid', async () => {
+    const server = new MockSyncServer();
+    const a = await makeDevice(
+      'commission-origin',
+      server.createDeviceTransport('A'),
+    );
+    const b = await makeDevice(
+      'commission-peer',
+      server.createDeviceTransport('B'),
+    );
+
+    // bump B autoincrement so synced type gets a different local id
+    b.db
+      .prepare(`INSERT INTO item_types (name, isActive) VALUES ('Dummy1', 1)`)
+      .run();
+    b.db
+      .prepare(`INSERT INTO item_types (name, isActive) VALUES ('Dummy2', 1)`)
+      .run();
+    b.db
+      .prepare(`INSERT INTO item_types (name, isActive) VALUES ('Dummy3', 1)`)
+      .run();
+
+    await seedChart(a);
+    await a.pricing.insertItemType('F');
+    const aType = await a.driver.get<{ id: number; uuid: string }>(
+      `SELECT id, uuid FROM item_types WHERE name = 'F'`,
+    );
+
+    const parent = await a.driver.get<{ id: number }>(
+      `SELECT id FROM chart WHERE name = 'Current Asset' AND parentId IS NULL`,
+    );
+    a.db
+      .prepare(
+        `INSERT INTO chart (name, type, parentId) VALUES ('Shahbaz Parties', 'Asset', ?)`,
+      )
+      .run(parent!.id);
+    const aAgent = await a.driver.get<{ id: number; uuid: string }>(
+      `SELECT id, uuid FROM chart WHERE name = 'Shahbaz Parties'`,
+    );
+
+    const aCommission = new CommissionService({
+      db: a.driver,
+      journalService: a.journal,
+    });
+    await aCommission.saveCommissionConfig({
+      chartId: aAgent!.id,
+      payableAccountId: null,
+      expenseAccountId: null,
+      rates: [{ itemTypeId: aType!.id, percent: 5, netRatePercent: 5 }],
+      overrides: [],
+    });
+
+    await a.engine.syncOnce();
+    await b.engine.syncOnce();
+
+    const bType = await b.driver.get<{ id: number }>(
+      `SELECT id FROM item_types WHERE uuid = ?`,
+      [aType!.uuid],
+    );
+    expect(bType!.id).not.toBe(aType!.id);
+
+    const bAgent = await b.driver.get<{ id: number }>(
+      `SELECT id FROM chart WHERE uuid = ?`,
+      [aAgent!.uuid],
+    );
+    const bCommission = new CommissionService({
+      db: b.driver,
+      journalService: b.journal,
+    });
+    const config = await bCommission.getCommissionConfig(bAgent!.id);
+    expect(config.rates).toEqual([
+      {
+        itemTypeId: bType!.id,
+        itemTypeUuid: aType!.uuid,
+        percent: 5,
+        netRatePercent: 5,
+      },
+    ]);
 
     a.db.close();
     b.db.close();

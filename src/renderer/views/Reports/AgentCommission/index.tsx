@@ -1,6 +1,6 @@
 import { forwardRef, useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { format, startOfMonth } from 'date-fns';
+import { format } from 'date-fns';
 import {
   AlertTriangle,
   BadgeCheck,
@@ -74,6 +74,7 @@ import {
   makeSavedState,
   saveSavedFilters,
 } from '@/renderer/lib/reportFilters';
+import { hydrateSavedDateFilter } from '@/renderer/lib/dateRangePresets';
 import { TableVirtuoso } from 'react-virtuoso';
 import { exportReportWorkbook } from '@/renderer/lib/reportExport';
 import { cn } from '@/renderer/lib/utils';
@@ -83,6 +84,7 @@ import { printStyles } from '../components/printStyles';
 import { AgentCommissionSheet } from '../../Accounts/AgentCommissionSheet';
 import { PostSettlementDialog } from './PostSettlementDialog';
 import { printAgentCommissionIframe } from './printAgentCommission';
+import { SalesBreakdownCard } from './SalesBreakdownCard';
 
 const formatMoney = (val: number | null | undefined): string => {
   if (val == null || Number.isNaN(val)) return '0';
@@ -148,23 +150,13 @@ const AgentCommissionReportPage: React.FC = () => {
     [],
   );
 
-  const defaultDateRange: DateRange = useMemo(() => {
-    if (savedFilters.dateRange?.from && savedFilters.dateRange?.to) {
-      try {
-        const from = new Date(savedFilters.dateRange.from);
-        const to = new Date(savedFilters.dateRange.to);
-        if (!Number.isNaN(from.getTime()) && !Number.isNaN(to.getTime())) {
-          return { from, to };
-        }
-      } catch {
-        // fallback
-      }
-    }
-    return {
-      from: startOfMonth(new Date()),
-      to: new Date(),
-    };
-  }, [savedFilters.dateRange]);
+  const hydratedDates = useMemo(
+    () =>
+      hydrateSavedDateFilter(savedFilters, {
+        defaultPreset: 'current-month',
+      }),
+    [savedFilters],
+  );
 
   const [charts, setCharts] = useState<Chart[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -175,10 +167,10 @@ const AgentCommissionReportPage: React.FC = () => {
   });
 
   const [dateRange, setDateRange] = useState<DateRange | undefined>(
-    defaultDateRange,
+    hydratedDates.dateRange,
   );
   const [presetValue, setPresetValue] = useState<string>(
-    savedFilters.presetValue ?? 'current-month',
+    hydratedDates.presetValue,
   );
 
   const [report, setReport] = useState<AgentCommissionReport | null>(null);
@@ -488,10 +480,12 @@ const AgentCommissionReportPage: React.FC = () => {
     }
   };
 
-  // All lines for full audit table
+  // All lines for full audit table (newest invoices first, like By Invoice)
   const allLineItems = useMemo(() => {
     if (!report) return [];
-    return report.buckets.flatMap((b) => b.lines);
+    return report.buckets
+      .flatMap((b) => b.lines)
+      .sort((a, b) => b.invoiceNumber - a.invoiceNumber);
   }, [report]);
 
   const filteredLines = useMemo(() => {
@@ -532,6 +526,131 @@ const AgentCommissionReportPage: React.FC = () => {
     const subtitle = `${formatInvoiceDate(
       report.startDate,
     )} to ${formatInvoiceDate(report.endDate)}`;
+
+    const salesBreakdownRows: Array<Record<string, unknown>> = [];
+    report.salesBreakdown.forEach((typeRow) => {
+      salesBreakdownRows.push({
+        label: `${typeRow.itemTypeName} sales`,
+        qty: typeRow.totalQty,
+        invoices: typeRow.invoiceCount,
+        charged: Math.round(typeRow.totalCharged),
+      });
+      typeRow.slices.forEach((slice) => {
+        salesBreakdownRows.push({
+          label:
+            slice.kind === 'net_rate'
+              ? '  Net rate'
+              : `  ${slice.discountPercent ?? 0}%`,
+          qty: slice.totalQty,
+          invoices: slice.invoiceCount,
+          charged: Math.round(slice.totalCharged),
+        });
+      });
+    });
+
+    const salesBreakdownUniqueInvoices = new Set(
+      report.salesBreakdown.flatMap((row) =>
+        row.invoices.map((inv) => inv.invoiceId),
+      ),
+    ).size;
+
+    const salesBreakdownSheet = {
+      title,
+      subtitle,
+      sheetName: 'Sales Breakdown',
+      columns: [
+        {
+          key: 'label',
+          header: 'Type / Discount',
+          format: 'string' as const,
+          width: 28,
+        },
+        { key: 'qty', header: 'Units', format: 'number' as const, width: 12 },
+        {
+          key: 'invoices',
+          header: 'Invoices',
+          format: 'number' as const,
+          width: 12,
+        },
+        {
+          key: 'charged',
+          header: 'Sales Charged (Rs.)',
+          format: 'currency' as const,
+          width: 18,
+        },
+      ],
+      rows: salesBreakdownRows,
+      footerRow: {
+        label: 'Total sales',
+        qty: report.totalQty,
+        invoices: salesBreakdownUniqueInvoices,
+        charged: Math.round(report.totalCharged),
+      },
+    };
+
+    const salesInvoiceRows: Array<Record<string, unknown>> = [];
+    report.salesBreakdown.forEach((typeRow) => {
+      typeRow.slices.forEach((slice) => {
+        const discountLabel =
+          slice.kind === 'net_rate'
+            ? 'Net rate'
+            : `${slice.discountPercent ?? 0}%`;
+        slice.invoices.forEach((inv) => {
+          salesInvoiceRows.push({
+            itemType: typeRow.itemTypeName,
+            discount: discountLabel,
+            date: formatInvoiceDate(inv.invoiceDate),
+            invoiceNumber: inv.invoiceNumber,
+            customer: inv.accountCode
+              ? `${inv.accountName} (${inv.accountCode})`
+              : inv.accountName,
+            qty: inv.quantity,
+            charged: Math.round(inv.chargedAmount),
+          });
+        });
+      });
+    });
+
+    const salesInvoicesSheet = {
+      title,
+      subtitle,
+      sheetName: 'Sales Invoices',
+      columns: [
+        {
+          key: 'itemType',
+          header: 'Type',
+          format: 'string' as const,
+          width: 10,
+        },
+        {
+          key: 'discount',
+          header: 'Discount',
+          format: 'string' as const,
+          width: 12,
+        },
+        { key: 'date', header: 'Date', format: 'string' as const, width: 12 },
+        {
+          key: 'invoiceNumber',
+          header: 'Sale #',
+          format: 'number' as const,
+          width: 10,
+        },
+        {
+          key: 'customer',
+          header: 'Customer',
+          format: 'string' as const,
+          width: 28,
+        },
+        { key: 'qty', header: 'Units', format: 'number' as const, width: 10 },
+        {
+          key: 'charged',
+          header: 'Charged (Rs.)',
+          format: 'currency' as const,
+          width: 14,
+        },
+      ],
+      rows: salesInvoiceRows,
+    };
 
     const summaryRows: Array<Record<string, unknown>> = report.buckets.map(
       (b) => ({
@@ -710,7 +829,7 @@ const AgentCommissionReportPage: React.FC = () => {
     };
 
     exportReportWorkbook(
-      [summarySheet, detailSheet],
+      [summarySheet, salesBreakdownSheet, salesInvoicesSheet, detailSheet],
       `commission_${report.agentName}_${report.startDate}_${report.endDate}.xlsx`,
     );
   };
@@ -1406,6 +1525,15 @@ const AgentCommissionReportPage: React.FC = () => {
                   </Table>
                 </div>
               </Card>
+
+              <SalesBreakdownCard
+                totalCharged={report.totalCharged}
+                breakdown={report.salesBreakdown}
+                dateSubtitle={`${formatInvoiceDate(
+                  report.startDate,
+                )} to ${formatInvoiceDate(report.endDate)}`}
+                formatMoney={formatMoney}
+              />
 
               {/* Adjustments Section */}
               <Card className="shadow-none border">

@@ -39,7 +39,7 @@ const row = (
   code: '786',
   codeDisplay: '786',
   billNumber: '10231',
-  billDate: '22 Aug, 2026',
+  billDate: '2026-08-22',
   balance: 32737,
   collected: 10000,
   tourPaid: { 8: 0, 9: 10000 },

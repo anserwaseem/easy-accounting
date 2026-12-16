@@ -27,4 +27,14 @@ describe('DateCell', () => {
     expect(screen.getByText('not a date')).toBeInTheDocument();
     expect(container.querySelector('[title]')).toBeNull();
   });
+
+  it('renders Urdu month names with LTR-isolated day and year', () => {
+    const { container } = render(
+      <DateCell value={new Date(2026, 8, 3)} language="ur" />,
+    );
+    expect(screen.getByText('3')).toHaveAttribute('dir', 'ltr');
+    expect(screen.getByText('ستمبر')).toBeInTheDocument();
+    expect(screen.getByText('2026')).toHaveAttribute('dir', 'ltr');
+    expect(container.querySelector('[title]')).not.toBeNull();
+  });
 });

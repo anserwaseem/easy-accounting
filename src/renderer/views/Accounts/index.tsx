@@ -25,6 +25,11 @@ import {
 } from 'types';
 import type { CellContext, Row } from '@tanstack/react-table';
 import { cn, defaultSortingFunctions } from 'renderer/lib/utils';
+import {
+  accountCodeSortingFn,
+  clusterAccountsByFamily,
+} from '@/renderer/lib/accountFamilySort';
+import { useItemTypeNamesForFamilyCluster } from '@/renderer/hooks/useItemTypeNamesForFamilyCluster';
 import { AdvancedControl } from '@/renderer/components/AdvancedControl';
 import { ADVANCED_CAPABILITIES } from '@/core/advancedCapabilities';
 import {
@@ -344,11 +349,9 @@ const AccountsPage: React.FC<AccountPageProps> = ({
         : (
             [
               {
-                // The list is sorted by id (see defaultSortField), but
-                // there was no column with that id — so the sort silently
-                // did nothing and TanStack logged an error on every
-                // render. This column carries the sort and is hidden from
-                // the table and the card.
+                // hidden id column kept for optional manual sort; default
+                // sort is by code (see defaultSortField) so tiered families
+                // stay contiguous.
                 id: 'id',
                 accessorKey: 'id',
                 header: () => null,
@@ -362,7 +365,7 @@ const AccountsPage: React.FC<AccountPageProps> = ({
                 cardHeadline: true,
                 onClick: openAccount,
                 size: 200,
-                // eslint-disable-next-line react/no-unstable-nested-components
+
                 cell: ({ row }: CellContext<Account, unknown>) => (
                   <div
                     className={cn(
@@ -414,6 +417,10 @@ const AccountsPage: React.FC<AccountPageProps> = ({
                 cardMeta: true,
                 onClick: openAccount,
                 size: 100,
+                // TanStack default string sort is ASCII/case-sensitive, so
+                // MRD-Ahnaf and Mrd-Ahnaf-T land far apart. use base+numeric
+                // compare so tiered families stay contiguous.
+                sortingFn: accountCodeSortingFn,
               },
               {
                 id: 'city',
@@ -422,7 +429,7 @@ const AccountsPage: React.FC<AccountPageProps> = ({
                 cardMeta: true,
                 onClick: openAccount,
                 size: 120,
-                // eslint-disable-next-line react/no-unstable-nested-components
+
                 cell: ({ row }: CellContext<Account, unknown>) => (
                   <BilingualCell
                     primary={row.original.city}
@@ -437,7 +444,7 @@ const AccountsPage: React.FC<AccountPageProps> = ({
                 header: 'Address',
                 onClick: openAccount,
                 size: 200,
-                // eslint-disable-next-line react/no-unstable-nested-components
+
                 cell: ({ row }: CellContext<Account, unknown>) => (
                   <BilingualCell
                     primary={row.original.address}
@@ -476,7 +483,7 @@ const AccountsPage: React.FC<AccountPageProps> = ({
                 header: 'Goods Name',
                 onClick: openAccount,
                 size: 160,
-                // eslint-disable-next-line react/no-unstable-nested-components
+
                 cell: ({ row }: CellContext<Account, unknown>) => (
                   <BilingualCell
                     primary={row.original.goodsName}
@@ -495,7 +502,7 @@ const AccountsPage: React.FC<AccountPageProps> = ({
                       // the column is a button, not a value: it keeps its
                       // place on the card even with no policy set
                       cardAlwaysShow: true,
-                      // eslint-disable-next-line react/no-unstable-nested-components
+
                       cell: ({ row }: CellContext<Account, unknown>) => {
                         if (row.original.type !== AccountType.Asset) {
                           return (
@@ -569,7 +576,7 @@ const AccountsPage: React.FC<AccountPageProps> = ({
                 id: 'createdAt',
                 accessorKey: 'createdAt',
                 header: 'Created At',
-                // eslint-disable-next-line react/no-unstable-nested-components
+
                 cell: ({ row }: CellContext<Account, unknown>) => (
                   <DateCell value={row.original.createdAt} />
                 ),
@@ -580,7 +587,7 @@ const AccountsPage: React.FC<AccountPageProps> = ({
                 id: 'updatedAt',
                 accessorKey: 'updatedAt',
                 header: 'Updated At',
-                // eslint-disable-next-line react/no-unstable-nested-components
+
                 cell: ({ row }: CellContext<Account, unknown>) => (
                   <DateCell value={row.original.updatedAt} />
                 ),
@@ -593,7 +600,7 @@ const AccountsPage: React.FC<AccountPageProps> = ({
                 // On a card the row has one control: the ⋮ at the end of
                 // the name, with every action behind it.
                 cardActions: true,
-                // eslint-disable-next-line react/no-unstable-nested-components
+
                 cardMenu: ({ row }) => (
                   <EditAccount
                     variant="menu"
@@ -604,7 +611,7 @@ const AccountsPage: React.FC<AccountPageProps> = ({
                   />
                 ),
                 enableSorting: false,
-                // eslint-disable-next-line react/no-unstable-nested-components
+
                 cell: ({ row }: CellContext<Account, unknown>) => (
                   <EditAccount
                     row={row}
@@ -683,6 +690,8 @@ const AccountsPage: React.FC<AccountPageProps> = ({
     window.electron.store.set('showInactiveAccounts', showInactive);
   }, [showInactive]);
 
+  const itemTypeNames = useItemTypeNamesForFamilyCluster();
+
   const displayedAccounts = useMemo(() => {
     let filteredAccounts = accounts;
 
@@ -700,8 +709,10 @@ const AccountsPage: React.FC<AccountPageProps> = ({
       );
     }
 
-    return filteredAccounts;
-  }, [accounts, typeSelected, headSelected, showInactive]);
+    // default table sort is by code; pre-cluster so search results keep
+    // base + tier accounts contiguous even before TanStack re-sorts
+    return clusterAccountsByFamily(filteredAccounts, itemTypeNames);
+  }, [accounts, typeSelected, headSelected, showInactive, itemTypeNames]);
 
   return (
     <div>
@@ -863,7 +874,7 @@ const AccountsPage: React.FC<AccountPageProps> = ({
           columns={columns}
           data={displayedAccounts}
           state={{ columnVisibility: { id: false } }}
-          defaultSortField="id"
+          defaultSortField="code"
           sortingFns={defaultSortingFunctions}
           virtual
           virtualHeightMode={isMini ? 'content' : 'fill'}

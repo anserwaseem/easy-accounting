@@ -1,4 +1,3 @@
-/* eslint-disable react/prop-types -- props fully typed via TypeScript interfaces */
 import React, { type FC, useMemo, useCallback, useState } from 'react';
 import { format } from 'date-fns';
 import { ChevronDown, ChevronRight } from 'lucide-react';
@@ -616,7 +615,7 @@ export const BillsAgingTables: FC<BillsAgingTablesProps> = React.memo(
     }
 
     return (
-      <div className="h-full w-full min-h-[600px]">
+      <div className="h-full min-h-0 w-full flex-1">
         <Virtuoso
           style={{ height: '100%' }}
           data={accounts}

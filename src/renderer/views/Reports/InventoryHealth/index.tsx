@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState, useEffect } from 'react';
 import { sumBy } from 'lodash';
-import { format, subDays } from 'date-fns';
+import { format } from 'date-fns';
 import {
   Download,
   Info,
@@ -34,6 +34,7 @@ import {
   makeSavedState,
   LAST_30_DAYS_PRESET,
 } from '@/renderer/lib/reportFilters';
+import { hydrateSavedDateFilter } from '@/renderer/lib/dateRangePresets';
 import {
   exportReportToExcel,
   type ReportExportPayload,
@@ -121,21 +122,19 @@ const InventoryHealthPage: React.FC = () => {
     [],
   );
 
-  const defaultDateRange: DateRange = useMemo(() => {
-    if (saved.dateRange?.from && saved.dateRange?.to) {
-      return {
-        from: new Date(saved.dateRange.from),
-        to: new Date(saved.dateRange.to),
-      };
-    }
-    return { from: subDays(new Date(), 30), to: new Date() };
-  }, [saved.dateRange]);
+  const hydratedDates = useMemo(
+    () =>
+      hydrateSavedDateFilter(saved, {
+        defaultPreset: LAST_30_DAYS_PRESET,
+      }),
+    [saved],
+  );
 
   const [dateRange, setDateRange] = useState<DateRange | undefined>(
-    defaultDateRange,
+    hydratedDates.dateRange,
   );
   const [presetValue, setPresetValue] = useState<string>(
-    saved.presetValue ?? LAST_30_DAYS_PRESET,
+    hydratedDates.presetValue,
   );
   const [response, setResponse] = useState<ReportResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -556,7 +555,7 @@ const InventoryHealthPage: React.FC = () => {
         description: 'Exported to Excel.',
         variant: 'success',
       });
-    } catch (error) {
+    } catch {
       toast({
         title: 'Error',
         description: 'Failed to export.',
@@ -580,7 +579,7 @@ const InventoryHealthPage: React.FC = () => {
         sortingFn: createListPositionSortingFn<InventoryHealthRow>(
           (r) => r.itemId,
         ),
-        // eslint-disable-next-line react/no-unstable-nested-components
+
         cell: ({ row }) => (
           <span className="text-xs text-muted-foreground">
             {row.original.listPosition != null
@@ -598,7 +597,7 @@ const InventoryHealthPage: React.FC = () => {
         accessorKey: 'itemType',
         header: 'Type',
         size: 40,
-        // eslint-disable-next-line react/no-unstable-nested-components
+
         cell: ({ row }) => (
           <span className="text-xs text-muted-foreground">
             {row.original.itemType || '—'}
@@ -643,7 +642,7 @@ const InventoryHealthPage: React.FC = () => {
         accessorKey: 'lastSaleDate',
         header: 'Last Sale',
         size: 160,
-        // eslint-disable-next-line react/no-unstable-nested-components
+
         cell: ({ row }) => {
           const t = formatInventoryHealthLastInvoiceCell(
             row.original.lastSaleDate,
@@ -658,7 +657,7 @@ const InventoryHealthPage: React.FC = () => {
         accessorKey: 'lastPurchaseDate',
         header: 'Last Purchase',
         size: 160,
-        // eslint-disable-next-line react/no-unstable-nested-components
+
         cell: ({ row }) => {
           const t = formatInventoryHealthLastInvoiceCell(
             row.original.lastPurchaseDate,
@@ -695,7 +694,7 @@ const InventoryHealthPage: React.FC = () => {
         accessorKey: 'flags',
         header: 'Issues',
         size: 160,
-        // eslint-disable-next-line react/no-unstable-nested-components
+
         cell: ({ row }) => {
           const v = row.original.flags;
           if (!v)
@@ -751,7 +750,7 @@ const InventoryHealthPage: React.FC = () => {
                 <DateRangePickerWithPresets
                   $onSelect={handleDateChange}
                   presets={[{ label: 'All', value: 'all' }]}
-                  initialRange={defaultDateRange}
+                  initialRange={dateRange}
                   initialSelectValue={presetValue}
                   triggerClassName="max-w-full min-w-0"
                 />

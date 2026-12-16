@@ -1,4 +1,5 @@
 import { escape } from 'lodash';
+import { buildLocalizedDateHtml } from '@/lib/displayDate';
 import { printStyles } from '../components/printStyles';
 import {
   collectionSheetDiscountLines,
@@ -24,9 +25,6 @@ interface CollectionSheetPrintOptions {
   language: CollectionSheetLanguage;
   visibleColumns?: ReadonlySet<string>;
 }
-
-const cell = (value: string, extra = ''): string =>
-  `<td${extra}>${escape(value)}</td>`;
 
 /** table markup for the collection-sheet printout. null when there is nothing to print. */
 export const buildCollectionSheetPrintHtml = (
@@ -149,7 +147,11 @@ export const buildCollectionSheetPrintHtml = (
         }
         ${
           isVisible('billDate')
-            ? cell(row.billDate, ' class="ltr fit" dir="ltr"')
+            ? `<td class="fit">${
+                row.billDate
+                  ? buildLocalizedDateHtml(row.billDate, language, escape)
+                  : ''
+              }</td>`
             : ''
         }
         ${
@@ -264,9 +266,7 @@ export const buildCollectionSheetPrintHtml = (
         }
         ${
           isVisible('billDate')
-            ? `<th class="ltr fit" dir="ltr"${span}>${escape(
-                headers.billDate,
-              )}</th>`
+            ? `<th class="fit"${span}>${escape(headers.billDate)}</th>`
             : ''
         }
         ${
@@ -311,7 +311,7 @@ export const buildCollectionSheetPrintHtml = (
                   `<th class="num tour" dir="ltr"><span class="tour-name">${escape(
                     tour.name,
                   )}</span><span class="tour-range">${escape(
-                    tourColumnRange(tour),
+                    tourColumnRange(tour, language),
                   )}${tour.clipped ? ' (part)' : ''}</span></th>`,
               )
               .join('')}</tr>`

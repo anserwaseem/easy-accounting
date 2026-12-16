@@ -42,6 +42,7 @@ import {
   makeSavedState,
   LAST_30_DAYS_PRESET,
 } from '@/renderer/lib/reportFilters';
+import { hydrateSavedDateFilter } from '@/renderer/lib/dateRangePresets';
 import {
   exportReportToExcel,
   type ReportExportPayload,
@@ -178,21 +179,19 @@ const SalesPerformanceReportPage: React.FC = () => {
     [],
   );
 
-  const defaultDateRange: DateRange = useMemo(() => {
-    if (saved.dateRange?.from && saved.dateRange?.to) {
-      return {
-        from: new Date(saved.dateRange.from),
-        to: new Date(saved.dateRange.to),
-      };
-    }
-    return { from: subDays(new Date(), 30), to: new Date() };
-  }, [saved.dateRange]);
+  const hydratedDates = useMemo(
+    () =>
+      hydrateSavedDateFilter(saved, {
+        defaultPreset: LAST_30_DAYS_PRESET,
+      }),
+    [saved],
+  );
 
   const [dateRange, setDateRange] = useState<DateRange | undefined>(
-    defaultDateRange,
+    hydratedDates.dateRange,
   );
   const [presetValue, setPresetValue] = useState<string>(
-    saved.presetValue ?? LAST_30_DAYS_PRESET,
+    hydratedDates.presetValue,
   );
   const [groupBy, setGroupBy] = useState<'day' | 'week' | 'month'>(
     saved.groupBy ?? 'day',
@@ -610,7 +609,7 @@ const SalesPerformanceReportPage: React.FC = () => {
         description: 'Exported to Excel.',
         variant: 'success',
       });
-    } catch (error) {
+    } catch {
       toast({
         title: 'Error',
         description: 'Failed to export.',
@@ -721,13 +720,13 @@ const SalesPerformanceReportPage: React.FC = () => {
   };
 
   // Define columns for customers/policies table
-  // eslint-disable-next-line react/no-unstable-nested-components
+
   const customerColumns = useMemo<ColumnDef<Record<string, unknown>>[]>(() => {
     const baseCols: ColumnDef<Record<string, unknown>>[] = [
       {
         accessorKey: 'groupName',
         header: groupByPolicy ? 'Policy' : 'Customer',
-        // eslint-disable-next-line react/no-unstable-nested-components
+
         cell: ({ row }) => (
           <span className="font-medium">
             {String(row.original.groupName ?? '')}
@@ -752,7 +751,7 @@ const SalesPerformanceReportPage: React.FC = () => {
       baseCols.splice(1, 0, {
         accessorKey: 'groupCode',
         header: 'Code',
-        // eslint-disable-next-line react/no-unstable-nested-components
+
         cell: ({ row }) => {
           const code = (row.original as any).groupCode;
           return code != null ? String(code) : '—';
@@ -778,13 +777,13 @@ const SalesPerformanceReportPage: React.FC = () => {
   }, [groupByPolicy, visibleColumns]);
 
   // Columns for top items
-  // eslint-disable-next-line react/no-unstable-nested-components
+
   const itemColumns = useMemo<ColumnDef<Record<string, unknown>>[]>(
     () => [
       {
         accessorKey: 'itemName',
         header: 'Item',
-        // eslint-disable-next-line react/no-unstable-nested-components
+
         cell: ({ row }) => (
           <span className="font-medium">
             {String(row.original.itemName ?? '')}
@@ -811,7 +810,7 @@ const SalesPerformanceReportPage: React.FC = () => {
   );
 
   // filter item columns by picker visibility
-  // eslint-disable-next-line react/no-unstable-nested-components
+
   const filteredItemColumns = useMemo(
     () =>
       itemColumns.filter((column) => {
@@ -825,13 +824,13 @@ const SalesPerformanceReportPage: React.FC = () => {
   );
 
   // Columns for returns
-  // eslint-disable-next-line react/no-unstable-nested-components
+
   const returnsColumns = useMemo<ColumnDef<Record<string, unknown>>[]>(
     () => [
       {
         accessorKey: 'invoiceNumber',
         header: 'Invoice #',
-        // eslint-disable-next-line react/no-unstable-nested-components
+
         cell: ({ row }) => (
           <span className="font-medium">
             #{row.original.invoiceNumber as number}
@@ -855,7 +854,7 @@ const SalesPerformanceReportPage: React.FC = () => {
       {
         accessorKey: 'amount',
         header: 'Return Amount',
-        // eslint-disable-next-line react/no-unstable-nested-components
+
         cell: ({ row }) => (
           <span className="text-red-600">
             {getFormattedCurrency(row.original.amount as number)}
@@ -879,13 +878,13 @@ const SalesPerformanceReportPage: React.FC = () => {
   );
 
   // Columns for quotation backlog
-  // eslint-disable-next-line react/no-unstable-nested-components
+
   const quotationColumns = useMemo<ColumnDef<Record<string, unknown>>[]>(
     () => [
       {
         accessorKey: 'invoiceNumber',
         header: 'Quotation #',
-        // eslint-disable-next-line react/no-unstable-nested-components
+
         cell: ({ row }) => (
           <span className="font-medium">
             #{row.original.invoiceNumber as number}
@@ -899,19 +898,19 @@ const SalesPerformanceReportPage: React.FC = () => {
       {
         accessorKey: 'date',
         header: 'Date',
-        // eslint-disable-next-line react/no-unstable-nested-components
+
         cell: ({ row }) => renderCellDate(row.original, 'date'),
       },
       {
         accessorKey: 'customerName',
         header: 'Customer',
-        // eslint-disable-next-line react/no-unstable-nested-components
+
         cell: ({ row }) => String(row.original.customerName ?? ''),
       },
       {
         accessorKey: 'amount',
         header: 'Amount',
-        // eslint-disable-next-line react/no-unstable-nested-components
+
         cell: ({ row }) => getFormattedCurrency(row.original.amount as number),
       },
     ],
@@ -941,7 +940,7 @@ const SalesPerformanceReportPage: React.FC = () => {
               <DateRangePickerWithPresets
                 $onSelect={handleDateChange}
                 presets={[{ label: 'All', value: 'all' }]}
-                initialRange={defaultDateRange}
+                initialRange={dateRange}
                 initialSelectValue={presetValue}
               />
               <Select value={groupBy} onValueChange={handleGroupByChange}>

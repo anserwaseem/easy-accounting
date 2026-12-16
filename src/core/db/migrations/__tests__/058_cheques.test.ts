@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3';
 import { BetterSqliteDriver } from '../../../../main/adapters/BetterSqliteDriver';
 import { bootstrapDatabase } from '../../bootstrap';
-import { migration057 } from '../057_cheques';
+import { migration058 } from '../058_cheques';
 
 jest.mock('electron-log', () => ({
   error: jest.fn(),
@@ -43,7 +43,7 @@ describe('core migration 057 (cheques)', () => {
   });
 
   it('is idempotent', async () => {
-    await expect(migration057.up(driver)).resolves.toBeUndefined();
+    await expect(migration058.up(driver)).resolves.toBeUndefined();
   });
 
   it('captures an insert into sync_outbox', () => {
