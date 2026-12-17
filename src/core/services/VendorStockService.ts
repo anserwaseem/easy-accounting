@@ -19,6 +19,7 @@ import type { DatabaseDriver } from '../db/driver';
 import { rebuildVendorStockPurchasesFromInvoices } from '../db/rebuildVendorStockPurchases';
 import { logErrors } from '../errorLogger';
 import { cast, raise, uncastBoolean } from '../utils/sqlite';
+import { deterministicVendorStockMovementUuid } from '../utils/vendorStockMovementUuid';
 
 const SQL = {
   getTracksVendorStock: `
@@ -44,11 +45,43 @@ const SQL = {
   insertMovement: `
       INSERT INTO vendor_stock_movements (
         vendorAccountId, inventoryId, quantityDelta, movementType,
-        invoiceId, vendorIssueId, date, notes
+        invoiceId, vendorIssueId, date, notes, uuid
       ) VALUES (
         @vendorAccountId, @inventoryId, @quantityDelta, @movementType,
-        @invoiceId, @vendorIssueId, @date, @notes
+        @invoiceId, @vendorIssueId, @date, @notes, @uuid
       )
+    `,
+  upsertMovementByUuid: `
+      INSERT INTO vendor_stock_movements (
+        vendorAccountId, inventoryId, quantityDelta, movementType,
+        invoiceId, vendorIssueId, date, notes, uuid
+      ) VALUES (
+        @vendorAccountId, @inventoryId, @quantityDelta, @movementType,
+        @invoiceId, @vendorIssueId, @date, @notes, @uuid
+      )
+      ON CONFLICT(uuid) DO UPDATE SET
+        vendorAccountId = excluded.vendorAccountId,
+        inventoryId = excluded.inventoryId,
+        quantityDelta = excluded.quantityDelta,
+        movementType = excluded.movementType,
+        invoiceId = excluded.invoiceId,
+        vendorIssueId = excluded.vendorIssueId,
+        date = excluded.date,
+        notes = excluded.notes
+    `,
+  listInvoiceMovementsOfType: `
+      SELECT vendorAccountId, inventoryId, quantityDelta
+      FROM vendor_stock_movements
+      WHERE invoiceId = @invoiceId
+        AND movementType = @movementType
+    `,
+  deleteInvoiceMovementsOfType: `
+      DELETE FROM vendor_stock_movements
+      WHERE invoiceId = @invoiceId
+        AND movementType = @movementType
+    `,
+  getInvoiceUuid: `
+      SELECT uuid FROM invoices WHERE id = @invoiceId
     `,
   getVendorOpeningDate: `
       SELECT MAX(date) AS openingDate
@@ -629,7 +662,7 @@ export class VendorStockService {
     const { invoiceId, date, lines, direction } = params;
     const sign = direction === 'purchase' ? -1 : 1;
 
-    // aggregate first so toast is one row per family, not a running play-by-play
+    // one movement per family head — matches rebuild + avoids duplicate Purchase #N rows
     const deltaByKey = new Map<
       string,
       { accountId: number; headId: number; delta: number }
@@ -647,18 +680,6 @@ export class VendorStockService {
 
       const headId = await this.resolveFamilyHeadId(line.inventoryId);
       const quantityDelta = sign * line.quantity;
-
-      await this.applyDelta({
-        vendorAccountId: line.accountId,
-        inventoryId: headId,
-        quantityDelta,
-        movementType: direction,
-        invoiceId,
-        vendorIssueId: null,
-        date,
-        notes: null,
-      });
-
       const key = `${line.accountId}:${headId}`;
       const existing = deltaByKey.get(key);
       if (existing) {
@@ -672,8 +693,59 @@ export class VendorStockService {
       }
     }
 
+    // drop prior purchase/return rows for this invoice (sync strays or random
+    // uuids) and reverse their stock so we do not double-count on re-apply
+    const prior = await this.db.all<{
+      vendorAccountId: number;
+      inventoryId: number;
+      quantityDelta: number;
+    }>(SQL.listInvoiceMovementsOfType, {
+      invoiceId: cast(invoiceId),
+      movementType: direction,
+    });
+    for (const row of prior) {
+      await this.db.run(SQL.upsertVendorStockDelta, {
+        vendorAccountId: cast(row.vendorAccountId),
+        inventoryId: cast(row.inventoryId),
+        quantityDelta: -row.quantityDelta,
+      });
+    }
+    await this.db.run(SQL.deleteInvoiceMovementsOfType, {
+      invoiceId: cast(invoiceId),
+      movementType: direction,
+    });
+
+    const invoiceRow = await this.db.get<{ uuid?: string | null }>(
+      SQL.getInvoiceUuid,
+      { invoiceId: cast(invoiceId) },
+    );
+    const invoiceUuid = invoiceRow?.uuid?.trim() || null;
+
     const messages: string[] = [];
     for (const { accountId, headId, delta } of deltaByKey.values()) {
+      await this.applyDelta({
+        vendorAccountId: accountId,
+        inventoryId: headId,
+        quantityDelta: delta,
+        movementType: direction,
+        invoiceId,
+        vendorIssueId: null,
+        date,
+        notes: null,
+        movementUuid:
+          invoiceUuid == null
+            ? null
+            : deterministicVendorStockMovementUuid({
+                invoiceUuid,
+                vendorAccountId: accountId,
+                headInventoryId: headId,
+                quantityDelta: delta,
+                date,
+                movementType: direction,
+                lineOrdinal: 0,
+              }),
+      });
+
       const qtyRow = await this.db.get<{ quantity?: number }>(
         SQL.getVendorStockQty,
         {
@@ -1075,6 +1147,7 @@ export class VendorStockService {
         vendorIssueId: null,
         date: params.date,
         notes: params.notes,
+        uuid: null,
       });
     }
   }
@@ -1088,6 +1161,8 @@ export class VendorStockService {
     vendorIssueId: number | null;
     date: string;
     notes: string | null;
+    /** when set, upsert by uuid so sync cannot leave a second buyback row */
+    movementUuid?: string | null;
   }): Promise<void> {
     if (params.quantityDelta === 0) return;
 
@@ -1097,7 +1172,7 @@ export class VendorStockService {
       quantityDelta: params.quantityDelta,
     });
 
-    await this.db.run(SQL.insertMovement, {
+    const payload = {
       vendorAccountId: cast(params.vendorAccountId),
       inventoryId: cast(params.inventoryId),
       quantityDelta: params.quantityDelta,
@@ -1107,6 +1182,14 @@ export class VendorStockService {
         params.vendorIssueId == null ? null : cast(params.vendorIssueId),
       date: params.date,
       notes: params.notes,
-    });
+      uuid: params.movementUuid ?? null,
+    };
+
+    if (params.movementUuid) {
+      await this.db.run(SQL.upsertMovementByUuid, payload);
+      return;
+    }
+
+    await this.db.run(SQL.insertMovement, payload);
   }
 }

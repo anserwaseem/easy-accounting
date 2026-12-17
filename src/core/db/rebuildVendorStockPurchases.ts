@@ -3,6 +3,17 @@ import { deterministicVendorStockMovementUuid } from '../utils/vendorStockMoveme
 import type { DatabaseDriver } from './driver';
 import { rebuildVendorStockFromMovements } from './rebuildDerivedState';
 
+type PurchaseAgg = {
+  invoiceId: number;
+  invoiceUuid: string;
+  invoiceDate: string;
+  vendorAccountId: number;
+  headInventoryId: number;
+  quantityAbs: number;
+  returnDate: string | null;
+  isReturned: boolean;
+};
+
 /**
  * delete every purchase / purchase_return movement and recreate them from
  * current Purchase invoices under today's family heads (post-opening only).
@@ -10,6 +21,9 @@ import { rebuildVendorStockFromMovements } from './rebuildDerivedState';
  * buybacks are stored on the family head at apply time. re-parenting a variant
  * does not move qty already sitting on the old head — call this after family
  * edits (and from heal migrations) so WIP follows current parentId.
+ *
+ * one movement per (invoice, vendor, head): invoice lines that share a family
+ * head are summed so sync cannot leave two identical Purchase #N rows.
  *
  * uses deterministic movement uuids so every device converges on the same
  * row identities.
@@ -78,7 +92,7 @@ export async function rebuildVendorStockPurchasesFromInvoices(
     ORDER BY i.id, ii.id
   `);
 
-  const ordinalByKey = new Map<string, number>();
+  const aggregates = new Map<string, PurchaseAgg>();
 
   for (const line of lines) {
     const openingDate = openingByVendor.get(line.accountId);
@@ -97,19 +111,42 @@ export async function rebuildVendorStockPurchasesFromInvoices(
       id: line.inventoryId,
       parentId: line.parentId,
     });
-    const quantityDelta = -Math.abs(line.quantity);
-    const ordinalKey = `${line.invoiceUuid}:purchase:${headInventoryId}:${line.accountId}`;
-    const lineOrdinal = ordinalByKey.get(ordinalKey) ?? 0;
-    ordinalByKey.set(ordinalKey, lineOrdinal + 1);
+    const key = `${line.invoiceUuid}|${line.accountId}|${headInventoryId}`;
+    const existing = aggregates.get(key);
+    const quantityAbs = Math.abs(line.quantity);
+    if (existing) {
+      existing.quantityAbs += quantityAbs;
+      if (Number(line.isReturned) === 1) {
+        existing.isReturned = true;
+        existing.returnDate = line.returnedAt ?? line.invoiceDate;
+      }
+    } else {
+      aggregates.set(key, {
+        invoiceId: line.invoiceId,
+        invoiceUuid: line.invoiceUuid,
+        invoiceDate: line.invoiceDate,
+        vendorAccountId: line.accountId,
+        headInventoryId,
+        quantityAbs,
+        isReturned: Number(line.isReturned) === 1,
+        returnDate:
+          Number(line.isReturned) === 1
+            ? line.returnedAt ?? line.invoiceDate
+            : null,
+      });
+    }
+  }
 
+  for (const agg of aggregates.values()) {
+    const quantityDelta = -agg.quantityAbs;
     const uuid = deterministicVendorStockMovementUuid({
-      invoiceUuid: line.invoiceUuid,
-      vendorAccountId: line.accountId,
-      headInventoryId,
+      invoiceUuid: agg.invoiceUuid,
+      vendorAccountId: agg.vendorAccountId,
+      headInventoryId: agg.headInventoryId,
       quantityDelta,
-      date: line.invoiceDate,
+      date: agg.invoiceDate,
       movementType: 'purchase',
-      lineOrdinal,
+      lineOrdinal: 0,
     });
 
     await driver.run(
@@ -121,29 +158,26 @@ export async function rebuildVendorStockPurchasesFromInvoices(
          @invoiceId, NULL, @date, NULL, @uuid
        )`,
       {
-        vendorAccountId: line.accountId,
-        inventoryId: headInventoryId,
+        vendorAccountId: agg.vendorAccountId,
+        inventoryId: agg.headInventoryId,
         quantityDelta,
-        invoiceId: line.invoiceId,
-        date: line.invoiceDate,
+        invoiceId: agg.invoiceId,
+        date: agg.invoiceDate,
         uuid,
       },
     );
 
-    if (Number(line.isReturned) === 1) {
-      const returnDate = line.returnedAt ?? line.invoiceDate;
-      const returnDelta = Math.abs(line.quantity);
-      const returnOrdinalKey = `${line.invoiceUuid}:purchase_return:${headInventoryId}:${line.accountId}`;
-      const returnOrdinal = ordinalByKey.get(returnOrdinalKey) ?? 0;
-      ordinalByKey.set(returnOrdinalKey, returnOrdinal + 1);
+    if (agg.isReturned) {
+      const returnDate = agg.returnDate ?? agg.invoiceDate;
+      const returnDelta = agg.quantityAbs;
       const returnUuid = deterministicVendorStockMovementUuid({
-        invoiceUuid: line.invoiceUuid,
-        vendorAccountId: line.accountId,
-        headInventoryId,
+        invoiceUuid: agg.invoiceUuid,
+        vendorAccountId: agg.vendorAccountId,
+        headInventoryId: agg.headInventoryId,
         quantityDelta: returnDelta,
         date: returnDate,
         movementType: 'purchase_return',
-        lineOrdinal: returnOrdinal,
+        lineOrdinal: 0,
       });
       await driver.run(
         `INSERT INTO vendor_stock_movements (
@@ -154,10 +188,10 @@ export async function rebuildVendorStockPurchasesFromInvoices(
            @invoiceId, NULL, @date, NULL, @uuid
          )`,
         {
-          vendorAccountId: line.accountId,
-          inventoryId: headInventoryId,
+          vendorAccountId: agg.vendorAccountId,
+          inventoryId: agg.headInventoryId,
           quantityDelta: returnDelta,
-          invoiceId: line.invoiceId,
+          invoiceId: agg.invoiceId,
           date: returnDate,
           uuid: returnUuid,
         },
