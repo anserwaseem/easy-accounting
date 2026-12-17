@@ -14,6 +14,14 @@ export interface ChequeRegisterPrintRow {
   bankName: string;
 }
 
+const accountsHtml = (summary: string): string => {
+  if (!summary) return '—';
+  return summary
+    .split(' · ')
+    .map((part) => `<div>${part}</div>`)
+    .join('');
+};
+
 export const printChequeRegisterIframe = (opts: {
   title: string;
   subtitle: string;
@@ -39,17 +47,19 @@ export const printChequeRegisterIframe = (opts: {
     .map(
       (r) => `
       <tr>
+        <td>
+          <div><strong>#${r.chequeNumber}</strong></div>
+          <div class="muted">${r.agentName || '—'}</div>
+        </td>
+        <td class="num">${r.amount.toLocaleString()}</td>
+        <td>${r.status}${
+          r.statusDate ? `<br/><span class="muted">${r.statusDate}</span>` : ''
+        }</td>
+        <td>${accountsHtml(r.accountsSummary)}</td>
         <td>${
           r.expectedClearanceDate
             ? formatDisplayDate(r.expectedClearanceDate)
             : '—'
-        }</td>
-        <td>${r.chequeNumber}</td>
-        <td class="num">${r.amount.toLocaleString()}</td>
-        <td>${r.accountsSummary || '—'}</td>
-        <td>${r.agentName || '—'}</td>
-        <td>${r.status}${
-          r.statusDate ? `<br/><span class="muted">${r.statusDate}</span>` : ''
         }</td>
         <td>${r.receivedDate ? formatDisplayDate(r.receivedDate) : '—'}</td>
         <td>${r.notes || '—'}</td>
@@ -75,12 +85,11 @@ export const printChequeRegisterIframe = (opts: {
       <table>
         <thead>
           <tr>
-            <th>Expected clear</th>
-            <th>Cheque #</th>
+            <th>Cheque</th>
             <th>Amount</th>
-            <th>Accounts</th>
-            <th>Agent</th>
             <th>Status</th>
+            <th>Accounts</th>
+            <th>Due</th>
             <th>Received</th>
             <th>Notes</th>
             <th>Bank</th>

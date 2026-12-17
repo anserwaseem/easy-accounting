@@ -1,5 +1,6 @@
 import type { Account, Cheque } from '@/types';
 import {
+  allocationDisplayLines,
   filterCheques,
   formatAllocationSummary,
   formatChequeNotes,
@@ -12,41 +13,46 @@ import {
   markDueChequesRead,
 } from '../dueReminderStore';
 
-describe('formatAllocationSummary', () => {
-  it('shows Name (code) when amount is zero', () => {
-    const accounts = new Map<number, Account>([
-      [
-        1,
-        {
-          id: 1,
-          name: 'Ali-T',
-          code: 101,
-          chartId: 9,
-          type: 'Asset',
-        } as Account,
-      ],
-    ]);
+describe('allocationDisplayLines / formatAllocationSummary', () => {
+  const accounts = new Map<number, Account>([
+    [
+      1,
+      {
+        id: 1,
+        name: 'Ali-T',
+        code: 101,
+        chartId: 9,
+        type: 'Asset',
+      } as Account,
+    ],
+    [
+      2,
+      {
+        id: 2,
+        name: 'Ali',
+        code: '100',
+        chartId: 9,
+        type: 'Asset',
+      } as Account,
+    ],
+  ]);
+
+  it('splits name and code for stacked cells', () => {
     expect(
-      formatAllocationSummary(
-        [{ chequeId: 1, accountId: 1, amount: 0 }],
+      allocationDisplayLines(
+        [
+          { chequeId: 1, accountId: 1, amount: 40000 },
+          { chequeId: 1, accountId: 2, amount: 0 },
+        ],
         accounts,
       ),
-    ).toBe('Ali-T (101)');
+    ).toEqual([
+      { accountId: 1, name: 'Ali-T', code: '101', amount: 40000 },
+      { accountId: 2, name: 'Ali', code: '100', amount: 0 },
+    ]);
   });
 
-  it('appends amount when set', () => {
-    const accounts = new Map<number, Account>([
-      [
-        1,
-        {
-          id: 1,
-          name: 'Ali-T',
-          code: 101,
-          chartId: 9,
-          type: 'Asset',
-        } as Account,
-      ],
-    ]);
+  it('keeps flat export string Name (code)', () => {
     expect(
       formatAllocationSummary(
         [{ chequeId: 1, accountId: 1, amount: 40000 }],

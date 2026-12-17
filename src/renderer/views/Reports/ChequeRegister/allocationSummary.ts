@@ -24,19 +24,44 @@ export const formatAccountLabel = (
   return code ? `${name} (${code})` : name;
 };
 
+export interface AllocationDisplayLine {
+  accountId: number;
+  name: string;
+  code: string;
+  amount: number;
+}
+
+/** one row per allocation for readable table cells */
+export const allocationDisplayLines = (
+  allocations: ChequeAllocation[] | undefined,
+  accountsById: Map<number, Account>,
+): AllocationDisplayLine[] => {
+  if (!allocations?.length) return [];
+  return allocations.map((a) => {
+    const account = accountsById.get(a.accountId);
+    const name =
+      asText(account?.name).trim() ||
+      (account ? `#${a.accountId}` : `#${a.accountId}`);
+    return {
+      accountId: a.accountId,
+      name,
+      code: asText(account?.code).trim(),
+      amount: a.amount || 0,
+    };
+  });
+};
+
 export const formatAllocationSummary = (
   allocations: ChequeAllocation[] | undefined,
   accountsById: Map<number, Account>,
 ): string => {
-  if (!allocations?.length) return '';
-  return allocations
-    .map((a) => {
-      const label = formatAccountLabel(
-        accountsById.get(a.accountId),
-        a.accountId,
-      );
-      if (!a.amount) return label;
-      return `${label} ${a.amount.toLocaleString()}`;
+  const lines = allocationDisplayLines(allocations, accountsById);
+  if (!lines.length) return '';
+  return lines
+    .map((line) => {
+      const label = line.code ? `${line.name} (${line.code})` : line.name;
+      if (!line.amount) return label;
+      return `${label} ${line.amount.toLocaleString()}`;
     })
     .join(' · ');
 };
