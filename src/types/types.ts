@@ -574,8 +574,10 @@ export interface VendorStockActivityMovement {
   movementType: VendorStockMovementType;
   quantityDelta: number;
   notes?: string | null;
-  referenceType?: string | null;
-  referenceId?: number | null;
+  /** typed FK — purchase / purchase_return (sync-remapped) */
+  invoiceId?: number | null;
+  /** typed FK — issue (sync-remapped) */
+  vendorIssueId?: number | null;
   issueNumber?: number | null;
   invoiceNumber?: number | null;
 }

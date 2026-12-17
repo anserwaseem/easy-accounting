@@ -29,22 +29,20 @@ describe('activityPresentation', () => {
     expect(filterActivityMovements(rows, 'all')).toHaveLength(4);
   });
 
-  it('labels documents and builds hrefs', () => {
+  it('labels documents and builds hrefs from typed FKs', () => {
     expect(
       activityMovementLabel(
         movement({
           movementType: 'issue',
           issueNumber: 12,
-          referenceType: 'vendor_issue',
-          referenceId: 99,
+          vendorIssueId: 99,
         }),
       ),
     ).toBe('Send #12');
     expect(
       activityMovementHref(
         movement({
-          referenceType: 'vendor_issue',
-          referenceId: 99,
+          vendorIssueId: 99,
         }),
       ),
     ).toBe('/vendor-stock/issues/99/edit');
@@ -52,8 +50,7 @@ describe('activityPresentation', () => {
       activityMovementHref(
         movement({
           movementType: 'purchase',
-          referenceType: 'invoice',
-          referenceId: 7,
+          invoiceId: 7,
         }),
       ),
     ).toBe('/purchase/invoices/7');

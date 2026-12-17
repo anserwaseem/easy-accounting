@@ -50,11 +50,11 @@ export const filterActivityMovements = (
 export const activityMovementHref = (
   movement: VendorStockActivityMovement,
 ): string | undefined => {
-  if (movement.referenceType === 'vendor_issue' && movement.referenceId) {
-    return `/vendor-stock/issues/${movement.referenceId}/edit`;
+  if (movement.vendorIssueId) {
+    return `/vendor-stock/issues/${movement.vendorIssueId}/edit`;
   }
-  if (movement.referenceType === 'invoice' && movement.referenceId) {
-    return `/purchase/invoices/${movement.referenceId}`;
+  if (movement.invoiceId) {
+    return `/purchase/invoices/${movement.invoiceId}`;
   }
   return undefined;
 };
