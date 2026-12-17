@@ -309,10 +309,10 @@ CREATE TABLE IF NOT EXISTS "vendor_stock_movements" ( -- "025 migration"
         'adjustment'
       )
     ),
-    "referenceType" TEXT, -- dropped by "058 migration"
-    "referenceId" INTEGER, -- dropped by "058 migration"
-    -- "invoiceId" INTEGER REFERENCES "invoices"("id"), -- "058 migration"
-    -- "vendorIssueId" INTEGER REFERENCES "vendor_issues"("id"), -- "058 migration"
+    "referenceType" TEXT, -- dropped by "060 migration"
+    "referenceId" INTEGER, -- dropped by "060 migration"
+    -- "invoiceId" INTEGER REFERENCES "invoices"("id"), -- "060 migration"
+    -- "vendorIssueId" INTEGER REFERENCES "vendor_issues"("id"), -- "060 migration"
     "date" DATETIME NOT NULL,
     "notes" TEXT,
     "createdAt" DATETIME,
@@ -742,3 +742,9 @@ END;
 -- migration-added column so it does not exist in this baseline schema.
 CREATE INDEX IF NOT EXISTS idx_inventory_prices_inventoryId ON inventory_prices(inventoryId);
 CREATE INDEX IF NOT EXISTS idx_inventory_prices_priceListId ON inventory_prices(priceListId);
+
+-- cheque register (received cheques, allocations, bounce history) is created
+-- by "058_cheques migration" (src/core/db/migrations), not here:
+-- CREATE TABLE IF NOT EXISTS "cheques" ( ... );
+-- CREATE TABLE IF NOT EXISTS "cheque_allocations" ( ... );
+-- CREATE TABLE IF NOT EXISTS "cheque_bounces" ( ... );

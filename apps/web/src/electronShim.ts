@@ -34,7 +34,8 @@ import { APP_VERSION } from '@/lib/appVersion';
 type Channels =
   | 'backup-operation-status'
   | 'backup-operation-progress'
-  | 'publish-progress';
+  | 'publish-progress'
+  | 'cheque-open-due-register';
 
 interface ElectronEventBridge {
   ipcRenderer: {

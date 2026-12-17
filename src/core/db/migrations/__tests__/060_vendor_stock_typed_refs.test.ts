@@ -2,7 +2,7 @@ import Database from 'better-sqlite3';
 import { BetterSqliteDriver } from '../../../../main/adapters/BetterSqliteDriver';
 import { bootstrapDatabase } from '../../bootstrap';
 import { CORE_MIGRATIONS } from '../index';
-import { migration058 } from '../058_vendor_stock_typed_refs';
+import { migration060 } from '../060_vendor_stock_typed_refs';
 import { deterministicVendorStockMovementUuid } from '../../../utils/vendorStockMovementUuid';
 
 jest.mock('electron-log', () => ({
@@ -38,10 +38,10 @@ const seedVendorWorld = (db: Database.Database) => {
   ).run();
 };
 
-describe('migration 058 — vendor stock typed refs', () => {
+describe('migration 060 — vendor stock typed refs', () => {
   it('is registered in CORE_MIGRATIONS', () => {
     expect(
-      CORE_MIGRATIONS.some((m) => m.name === '058_vendor_stock_typed_refs'),
+      CORE_MIGRATIONS.some((m) => m.name === '060_vendor_stock_typed_refs'),
     ).toBe(true);
   });
 
@@ -89,7 +89,7 @@ describe('migration 058 — vendor stock typed refs', () => {
        VALUES (?, 101, 270, 10, 0, 10)`,
     ).run(earlyPurchaseId);
 
-    // bootstrap already applied 058 — carve a pre-058 shaped table with junk refs
+    // bootstrap already applied 060 — carve a pre-060 shaped table with junk refs
     db.exec(`
       DROP TABLE vendor_stock_movements;
       CREATE TABLE vendor_stock_movements (
@@ -119,7 +119,7 @@ describe('migration 058 — vendor stock typed refs', () => {
          (10, 100, -99, 'purchase', 'invoice', 999999, '2026-09-02', 'orphan-ref')`,
     ).run(saleId);
 
-    await migration058.up(driver);
+    await migration060.up(driver);
 
     const cols = (
       db.prepare(`PRAGMA table_info(vendor_stock_movements)`).all() as Array<{
@@ -190,7 +190,7 @@ describe('migration 058 — vendor stock typed refs', () => {
     const db = new Database(':memory:');
     const driver = new BetterSqliteDriver(db);
     await bootstrapDatabase(driver);
-    await expect(migration058.up(driver)).resolves.not.toThrow();
+    await expect(migration060.up(driver)).resolves.not.toThrow();
     db.close();
   });
 });

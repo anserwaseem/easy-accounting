@@ -741,9 +741,17 @@ const VirtualSelect = <T extends BaseOption = Account>({
         // viewport.
         className="flex max-h-[min(520px,var(--radix-popper-available-height,100dvh))] w-[min(var(--radix-popover-trigger-width),calc(100vw-2rem))] flex-col overflow-hidden p-0"
         align="start"
+        // same as VirtualMultiSelect: trap pulls focus off the search field
+        trapFocus={false}
         onOpenAutoFocus={(e) => {
-          // We do not want popover to auto focus and blur our Trigger Input if we didn't have an option selected
-          if (!selectedOption) e.preventDefault();
+          // empty trigger already owns focus; selected state needs the
+          // inner search field focused without the dialog stealing it
+          if (!selectedOption) {
+            e.preventDefault();
+            return;
+          }
+          e.preventDefault();
+          requestAnimationFrame(() => searchInputRef.current?.focus());
         }}
         onCloseAutoFocus={(e) => {
           if (Date.now() < suppressCloseFocusUntilRef.current) {

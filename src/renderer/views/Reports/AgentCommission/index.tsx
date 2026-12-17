@@ -1226,24 +1226,24 @@ const AgentCommissionReportPage: React.FC = () => {
 
               <Button
                 variant="outline"
-                size="sm"
-                className="gap-1.5 h-9"
+                size="icon"
+                className="h-9 w-9"
                 onClick={handlePrint}
                 disabled={!report}
+                title="Print"
               >
-                <Printer size={14} />
-                Print
+                <Printer className="h-4 w-4" />
               </Button>
 
               <Button
                 variant="outline"
-                size="sm"
-                className="gap-1.5 h-9"
+                size="icon"
+                className="h-9 w-9"
                 onClick={handleExportExcel}
                 disabled={!report}
+                title="Export to Excel"
               >
-                <Download size={14} />
-                Excel
+                <Download className="h-4 w-4" />
               </Button>
 
               <ReportColumnsMenu

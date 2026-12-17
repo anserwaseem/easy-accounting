@@ -97,7 +97,7 @@ async function setApplying(driver: DatabaseDriver, on: boolean): Promise<void> {
 
 async function reshapeTable(driver: DatabaseDriver): Promise<void> {
   await driver.exec(`
-    CREATE TABLE vendor_stock_movements_058 (
+    CREATE TABLE vendor_stock_movements_060 (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       vendorAccountId INTEGER NOT NULL,
       inventoryId INTEGER NOT NULL,
@@ -129,7 +129,7 @@ async function reshapeTable(driver: DatabaseDriver): Promise<void> {
   // keep openings / adjustments / issues; drop purchase* (rebuilt below).
   // orphan issue refs become adjustments so CHECK stays satisfied.
   await driver.exec(`
-    INSERT INTO vendor_stock_movements_058 (
+    INSERT INTO vendor_stock_movements_060 (
       vendorAccountId, inventoryId, quantityDelta, movementType,
       invoiceId, vendorIssueId, date, notes, createdAt, updatedAt, uuid
     )
@@ -161,7 +161,7 @@ async function reshapeTable(driver: DatabaseDriver): Promise<void> {
           AND NOT EXISTS (
             SELECT 1 FROM vendor_issues vi WHERE vi.id = m.referenceId
           )
-          THEN COALESCE(m.notes, 'Orphan send movement (058 heal)')
+          THEN COALESCE(m.notes, 'Orphan send movement (060 heal)')
         ELSE m.notes
       END,
       m.createdAt,
@@ -173,7 +173,7 @@ async function reshapeTable(driver: DatabaseDriver): Promise<void> {
 
   await driver.exec(`DROP TABLE vendor_stock_movements`);
   await driver.exec(
-    `ALTER TABLE vendor_stock_movements_058 RENAME TO vendor_stock_movements`,
+    `ALTER TABLE vendor_stock_movements_060 RENAME TO vendor_stock_movements`,
   );
   await driver.exec(`
     CREATE INDEX IF NOT EXISTS idx_vendor_stock_movements_inventoryId
@@ -335,7 +335,7 @@ async function emitDeletes(
       `INSERT INTO sync_outbox (idempotencyKey, tableName, rowUuid, op, rowJson, createdAt)
        VALUES (@idempotencyKey, @tableName, @rowUuid, 'delete', @rowJson, datetime('now'))`,
       {
-        idempotencyKey: `${rowUuid}:del-058`,
+        idempotencyKey: `${rowUuid}:del-060`,
         tableName: TABLE,
         rowUuid,
         rowJson: JSON.stringify({ uuid: rowUuid }),
@@ -350,15 +350,15 @@ async function emitPurchasePuts(driver: DatabaseDriver): Promise<void> {
   const rowJson = jsonObjectExpr(columns, fks, (col) => `t."${col}"`);
   await driver.exec(`
     INSERT INTO sync_outbox (idempotencyKey, tableName, rowUuid, op, rowJson, createdAt)
-    SELECT t."uuid" || ':put-058', '${TABLE}', t."uuid", 'put', ${rowJson}, datetime('now')
+    SELECT t."uuid" || ':put-060', '${TABLE}', t."uuid", 'put', ${rowJson}, datetime('now')
     FROM "${TABLE}" t
     WHERE t.movementType IN ('purchase', 'purchase_return')
       AND t.uuid IS NOT NULL
   `);
 }
 
-export const migration058 = {
-  name: '058_vendor_stock_typed_refs',
+export const migration060 = {
+  name: '060_vendor_stock_typed_refs',
   async up(driver: DatabaseDriver): Promise<void> {
     const exists = await driver.get<{ name: string }>(
       `SELECT name FROM sqlite_master WHERE type = 'table' AND name = @name`,
