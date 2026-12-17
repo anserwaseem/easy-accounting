@@ -219,10 +219,7 @@ export const EditInventoryItem: React.FC<EditInventoryItemProps> = ({
     // only nudge when at-vendor ledgers were involved — silent otherwise
     if (result.vendorStockUpdated) {
       toast({
-        description:
-          next == null
-            ? 'Family cleared — at-vendor buybacks re-keyed to current heads'
-            : 'Family updated — at-vendor buybacks re-keyed to the new head',
+        description: 'Stock at vendor updated for this family',
         variant: 'default',
       });
     }
