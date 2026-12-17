@@ -16,6 +16,7 @@ import type {
 } from '../../types';
 import { familyHeadId } from '../../lib/inventoryFamily';
 import type { DatabaseDriver } from '../db/driver';
+import { rebuildVendorStockPurchasesFromInvoices } from '../db/rebuildVendorStockPurchases';
 import { logErrors } from '../errorLogger';
 import { cast, raise, uncastBoolean } from '../utils/sqlite';
 
@@ -429,6 +430,16 @@ export class VendorStockService {
       return raise(`Inventory item not found: #${inventoryId}`);
     }
     return familyHeadId({ id: row.id, parentId: row.parentId });
+  }
+
+  /**
+   * rebuild every purchase / purchase_return movement from invoices under
+   * current family heads. call after parentId changes — buybacks are stored on
+   * the head at apply time, so remap of the child id alone leaves qty on the
+   * old head. must run inside a db transaction (caller owns it).
+   */
+  async rebuildPurchasesFromInvoices(): Promise<void> {
+    await rebuildVendorStockPurchasesFromInvoices(this.db);
   }
 
   /**

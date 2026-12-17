@@ -1085,7 +1085,10 @@ export class InventoryService {
   /**
    * link orphan / standalone item to a family head (or clear parentId).
    * parent must itself be a head (parentId NULL). item must not already have
-   * children. folds any vendor WIP keyed on this item into the new head.
+   * children. folds any vendor WIP keyed on this item into the new head, then
+   * rebuilds all buybacks under current family heads — purchase movements are
+   * stored on the head at apply time, so re-parenting alone leaves qty stuck
+   * on the old head.
    */
   async setInventoryParentId(
     inventoryId: number,
@@ -1116,6 +1119,8 @@ export class InventoryService {
 
     if (parentId == null) {
       await this.db.run(SQL.clearInventoryParentId, [cast(inventoryId)]);
+      // buybacks already collapsed onto the old head must follow current parents
+      await this.vendorStockService.rebuildPurchasesFromInvoices();
       return;
     }
 
@@ -1150,11 +1155,13 @@ export class InventoryService {
       cast(inventoryId),
     ]);
 
-    // fold orphan stock into head so future purchases consume one pool
+    // fold orphan issue/opening rows keyed on this item into the new head
     await this.vendorStockService.remapInventoryToFamilyHead(
       inventoryId,
       parentId,
     );
+    // re-key purchase movements that already sat on the previous head
+    await this.vendorStockService.rebuildPurchasesFromInvoices();
   }
 
   async getOpeningStock(): Promise<InventoryOpeningStock[]> {
