@@ -57,11 +57,8 @@ import type {
   AgentCommissionConfig,
   PostCommissionSettlementPayload,
   RecordChequeInput,
-  AddPresentmentInput,
   ClearChequeInput,
-  TransferCustodyInput,
   ChequeStatus,
-  ChequeHolder,
 } from '../types';
 import { parseAttributeKeyList } from './utils/catalog';
 import MenuBuilder from './menu';
@@ -1252,7 +1249,6 @@ app
           chartId?: number;
           tourId?: number;
           status?: ChequeStatus;
-          holder?: ChequeHolder;
         },
       ) => chequeService.listCheques(filters),
     );
@@ -1282,24 +1278,13 @@ app
     ipcMain.handle('cheque:record', (_, input: RecordChequeInput) =>
       chequeService.recordReceivedCheque(input),
     );
-    ipcMain.handle('cheque:present', (_, input: AddPresentmentInput) =>
-      chequeService.addPresentment(input),
-    );
     ipcMain.handle('cheque:clear', (_, input: ClearChequeInput) =>
       chequeService.clearCheque(input),
     );
     ipcMain.handle(
       'cheque:bounce',
-      (_, chequeId: number, presentmentDate: string, notes?: string | null) =>
-        chequeService.markBounced(chequeId, presentmentDate, notes),
-    );
-    ipcMain.handle('cheque:transfer', (_, input: TransferCustodyInput) =>
-      chequeService.transferCustody(input),
-    );
-    ipcMain.handle(
-      'cheque:applyToCommission',
-      (_, chequeId: number, settlementId: number, amount: number) =>
-        chequeService.applyToCommission(chequeId, settlementId, amount),
+      (_, chequeId: number, bouncedOn: string, notes?: string | null) =>
+        chequeService.markBounced(chequeId, bouncedOn, notes),
     );
 
     ipcMain.handle(

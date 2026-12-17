@@ -96,8 +96,7 @@ export const BUSINESS_TABLES = [
   'agent_commission_settlements',
   'cheques',
   'cheque_allocations',
-  'cheque_presentments',
-  'cheque_custody_events',
+  'cheque_bounces',
   'agent_tour_collection_settlements',
 ] as const;
 

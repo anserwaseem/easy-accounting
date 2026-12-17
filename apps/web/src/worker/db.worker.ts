@@ -844,33 +844,19 @@ async function main(): Promise<void> {
       chequeService.recordReceivedCheque(
         input as Parameters<ChequeService['recordReceivedCheque']>[0],
       ),
-    addChequePresentment: (input) =>
-      chequeService.addPresentment(
-        input as Parameters<ChequeService['addPresentment']>[0],
-      ),
     clearCheque: (input) =>
       chequeService.clearCheque(
         input as Parameters<ChequeService['clearCheque']>[0],
       ),
-    markChequeBounced: (chequeId, presentmentDate, notes) =>
+    markChequeBounced: (chequeId, bouncedOn, notes) =>
       chequeService.markBounced(
         chequeId as number,
-        presentmentDate as string,
+        bouncedOn as string,
         notes as string | null | undefined,
-      ),
-    transferChequeCustody: (input) =>
-      chequeService.transferCustody(
-        input as Parameters<ChequeService['transferCustody']>[0],
       ),
     listUnresolvedCheques: (filters) =>
       chequeService.getUnresolvedCheques(
         filters as Parameters<ChequeService['getUnresolvedCheques']>[0],
-      ),
-    applyChequeToCommission: (chequeId, settlementId, amount) =>
-      chequeService.applyToCommission(
-        chequeId as number,
-        settlementId as number,
-        amount as number,
       ),
 
     // -- Journal ---------------------------------------------------------

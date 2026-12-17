@@ -2,27 +2,21 @@ import type { DatabaseDriver } from '../driver';
 import { createCaptureTriggers } from './034_create_sync_tables';
 
 /**
- * Migration 057 — cheque register and clearance workflow.
+ * Migration 058 — cheque register (record / bounce / clear).
  *
  * New tables:
- *  - cheques: one row per received customer/agent cheque. Stays pending until
- *    bank clearance; custody and holder are tracked independently of status.
- *  - cheque_allocations: the exact tier-account allocation for a cheque.
- *    Customer ledger accounts are NOT credited until clearance, so these rows
- *    are the source of truth for what becomes a receipt.
- *  - cheque_presentments: one row per presentment attempt (date, outcome,
- *    actual clearance date, bank fee, linked receipt journal).
- *  - cheque_custody_events: audit trail for holder changes (incl. transfer to
- *    an agent), without creating a second cheque or marking it cleared.
+ *  - cheques: one row per received cheque. Stays pending until cleared or
+ *    marked bounced; customer ledgers are not touched until clearance posts.
+ *  - cheque_allocations: soft account tags for what a clearance would credit.
+ *  - cheque_bounces: one row per bank return (date + notes). History only —
+ *    clearing later does not delete these rows.
  *
- * pending instruments never touch customer balances / bill aging / cleared
- * collection totals; only a confirmed clearance posts the linked receipt.
+ * Commission custody / agent handback is deferred to a later migration.
  */
 const CHEQUE_TABLES = [
   'cheques',
   'cheque_allocations',
-  'cheque_presentments',
-  'cheque_custody_events',
+  'cheque_bounces',
 ] as const;
 
 const SYNC_OR_IMPORT_GUARD = `(SELECT value FROM sync_state WHERE key IN ('applying', 'importing')) IS NULL`;
@@ -68,13 +62,7 @@ export const migration058 = {
         "receivedDate" TEXT NOT NULL,
         "expectedClearanceDate" TEXT,
         "status" TEXT NOT NULL DEFAULT 'pending'
-          CHECK ("status" IN ('pending', 'presented', 'cleared', 'bounced')),
-        "holder" TEXT NOT NULL DEFAULT 'business'
-          CHECK ("holder" IN ('business', 'agent', 'bank')),
-        "heldForCommission" INTEGER NOT NULL DEFAULT 0,
-        "transferredToAgentAt" TEXT,
-        "commissionSettlementId" INTEGER REFERENCES "agent_commission_settlements"("id") ON DELETE SET NULL,
-        "commissionAppliedAmount" REAL,
+          CHECK ("status" IN ('pending', 'cleared', 'bounced')),
         "clearedJournalId" INTEGER REFERENCES "journal"("id") ON DELETE SET NULL,
         "actualClearanceDate" TEXT,
         "notes" TEXT,
@@ -94,29 +82,10 @@ export const migration058 = {
         UNIQUE ("chequeId", "accountId")
       );
 
-      CREATE TABLE IF NOT EXISTS "cheque_presentments" (
+      CREATE TABLE IF NOT EXISTS "cheque_bounces" (
         "id" INTEGER PRIMARY KEY AUTOINCREMENT,
         "chequeId" INTEGER NOT NULL REFERENCES "cheques"("id") ON DELETE CASCADE,
-        "attemptNumber" INTEGER NOT NULL,
-        "presentmentDate" TEXT NOT NULL,
-        "bankReference" TEXT,
-        "outcome" TEXT NOT NULL DEFAULT 'pending'
-          CHECK ("outcome" IN ('pending', 'cleared', 'bounced')),
-        "actualClearanceDate" TEXT,
-        "bankFee" REAL NOT NULL DEFAULT 0,
-        "notes" TEXT,
-        "journalId" INTEGER REFERENCES "journal"("id") ON DELETE SET NULL,
-        "createdAt" DATETIME,
-        "updatedAt" DATETIME,
-        "uuid" TEXT
-      );
-
-      CREATE TABLE IF NOT EXISTS "cheque_custody_events" (
-        "id" INTEGER PRIMARY KEY AUTOINCREMENT,
-        "chequeId" INTEGER NOT NULL REFERENCES "cheques"("id") ON DELETE CASCADE,
-        "fromHolder" TEXT,
-        "toHolder" TEXT NOT NULL,
-        "eventDate" TEXT NOT NULL,
+        "bouncedOn" TEXT NOT NULL,
         "notes" TEXT,
         "createdAt" DATETIME,
         "updatedAt" DATETIME,
@@ -137,7 +106,7 @@ export const migration058 = {
       `CREATE INDEX IF NOT EXISTS "idx_cheque_allocations_chequeId" ON "cheque_allocations"("chequeId")`,
     );
     await driver.exec(
-      `CREATE INDEX IF NOT EXISTS "idx_cheque_presentments_chequeId" ON "cheque_presentments"("chequeId")`,
+      `CREATE INDEX IF NOT EXISTS "idx_cheque_bounces_chequeId" ON "cheque_bounces"("chequeId")`,
     );
     await driver.exec(
       `CREATE UNIQUE INDEX IF NOT EXISTS "idx_cheques_uuid" ON "cheques"("uuid")`,
@@ -146,32 +115,23 @@ export const migration058 = {
       `CREATE UNIQUE INDEX IF NOT EXISTS "idx_cheque_allocations_uuid" ON "cheque_allocations"("uuid")`,
     );
     await driver.exec(
-      `CREATE UNIQUE INDEX IF NOT EXISTS "idx_cheque_presentments_uuid" ON "cheque_presentments"("uuid")`,
-    );
-    await driver.exec(
-      `CREATE UNIQUE INDEX IF NOT EXISTS "idx_cheque_custody_events_uuid" ON "cheque_custody_events"("uuid")`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS "idx_cheque_bounces_uuid" ON "cheque_bounces"("uuid")`,
     );
 
     for (const table of CHEQUE_TABLES) {
-       
       await driver.exec(
         `DROP TRIGGER IF EXISTS "after_insert_${table}_add_timestamp"`,
       );
-       
       await driver.exec(
         `DROP TRIGGER IF EXISTS "after_update_${table}_add_timestamp"`,
       );
-       
       await driver.exec(timestampTriggersSql(table));
 
-       
       for (const op of ['insert', 'update', 'delete']) {
-         
         await driver.exec(
           `DROP TRIGGER IF EXISTS "trg_sync_capture_${table}_${op}"`,
         );
       }
-       
       await createCaptureTriggers(driver, table);
     }
   },

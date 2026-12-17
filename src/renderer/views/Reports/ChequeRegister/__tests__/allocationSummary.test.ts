@@ -4,7 +4,7 @@ import {
   filterCheques,
   formatAllocationSummary,
   formatChequeNotes,
-  listBouncePresentments,
+  listChequeBounces,
   statusDateForCheque,
 } from '../allocationSummary';
 import {
@@ -63,7 +63,7 @@ describe('allocationDisplayLines / formatAllocationSummary', () => {
 });
 
 describe('formatChequeNotes', () => {
-  it('for bounced prefers latest presentment notes over record notes', () => {
+  it('for bounced prefers latest bounce notes over record notes', () => {
     expect(
       formatChequeNotes({
         chartId: 1,
@@ -71,14 +71,11 @@ describe('formatChequeNotes', () => {
         amount: 1,
         receivedDate: '2026-01-01',
         status: 'bounced',
-        holder: 'business',
         notes: 'from record',
-        presentments: [
+        bounces: [
           {
             chequeId: 1,
-            attemptNumber: 1,
-            presentmentDate: '2026-01-02',
-            outcome: 'bounced',
+            bouncedOn: '2026-01-02',
             notes: 'bounce reason',
           },
         ],
@@ -94,14 +91,13 @@ describe('formatChequeNotes', () => {
         amount: 1,
         receivedDate: '2026-01-01',
         status: 'pending',
-        holder: 'business',
         notes: 'from record',
-        presentments: [],
+        bounces: [],
       }),
     ).toBe('from record');
   });
 
-  it('ignores system clearance tags on cleared cheques', () => {
+  it('for cleared uses cheque notes only', () => {
     expect(
       formatChequeNotes({
         chartId: 1,
@@ -109,15 +105,12 @@ describe('formatChequeNotes', () => {
         amount: 1,
         receivedDate: '2026-01-01',
         status: 'cleared',
-        holder: 'business',
         notes: null,
-        presentments: [
+        bounces: [
           {
             chequeId: 1,
-            attemptNumber: 1,
-            presentmentDate: '2026-01-15',
-            outcome: 'cleared',
-            notes: 'clearance',
+            bouncedOn: '2026-01-10',
+            notes: 'earlier bounce',
           },
         ],
       }),
@@ -125,41 +118,31 @@ describe('formatChequeNotes', () => {
   });
 });
 
-describe('listBouncePresentments', () => {
-  it('returns only bounced presentments in order', () => {
+describe('listChequeBounces', () => {
+  it('returns bounce rows in stored order', () => {
     const cheque: Cheque = {
       chartId: 1,
       chequeNumber: 'X',
       amount: 1,
       receivedDate: '2026-01-01',
       status: 'bounced',
-      holder: 'business',
-      presentments: [
+      bounces: [
         {
           chequeId: 1,
-          attemptNumber: 1,
-          presentmentDate: '2026-01-10',
-          outcome: 'pending',
-        },
-        {
-          chequeId: 1,
-          attemptNumber: 2,
-          presentmentDate: '2026-01-12',
-          outcome: 'bounced',
+          bouncedOn: '2026-01-12',
           notes: 'NSF',
         },
         {
           chequeId: 1,
-          attemptNumber: 3,
-          presentmentDate: '2026-01-20',
-          outcome: 'bounced',
+          bouncedOn: '2026-01-20',
           notes: 'signature',
         },
       ],
     };
-    expect(
-      listBouncePresentments(cheque).map((p) => p.presentmentDate),
-    ).toEqual(['2026-01-12', '2026-01-20']);
+    expect(listChequeBounces(cheque).map((b) => b.bouncedOn)).toEqual([
+      '2026-01-12',
+      '2026-01-20',
+    ]);
   });
 });
 
@@ -173,7 +156,6 @@ describe('statusDateForCheque', () => {
         receivedDate: '2026-01-01',
         expectedClearanceDate: '2026-02-01',
         status: 'pending',
-        holder: 'business',
       }),
     ).toBe('2026-02-01');
 
@@ -184,13 +166,10 @@ describe('statusDateForCheque', () => {
         amount: 1,
         receivedDate: '2026-01-01',
         status: 'bounced',
-        holder: 'business',
-        presentments: [
+        bounces: [
           {
             chequeId: 1,
-            attemptNumber: 1,
-            presentmentDate: '2026-01-20',
-            outcome: 'bounced',
+            bouncedOn: '2026-01-20',
           },
         ],
       }),
@@ -203,7 +182,6 @@ describe('statusDateForCheque', () => {
         amount: 1,
         receivedDate: '2026-01-01',
         status: 'cleared',
-        holder: 'business',
         actualClearanceDate: '2026-01-15',
       }),
     ).toBe('2026-01-15');
@@ -217,7 +195,6 @@ describe('filterCheques', () => {
     amount: 10,
     receivedDate: '2026-01-01',
     status: 'pending',
-    holder: 'business',
   };
 
   it('due includes overdue expected dates and excludes cleared', () => {

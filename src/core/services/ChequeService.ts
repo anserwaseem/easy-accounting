@@ -4,9 +4,6 @@ import type {
   ChequeStatus,
   ClearChequeInput,
   RecordChequeInput,
-  AddPresentmentInput,
-  TransferCustodyInput,
-  ChequeHolder,
   Journal,
 } from '../../types';
 import type { DatabaseDriver } from '../db/driver';
@@ -27,11 +24,6 @@ interface ChequeRow {
   receivedDate: string;
   expectedClearanceDate: string | null;
   status: ChequeStatus;
-  holder: ChequeHolder;
-  heldForCommission: number;
-  transferredToAgentAt: string | null;
-  commissionSettlementId: number | null;
-  commissionAppliedAmount: number | null;
   clearedJournalId: number | null;
   actualClearanceDate: string | null;
   notes: string | null;
@@ -48,83 +40,49 @@ interface AllocationRow {
   updatedAt: string | null;
 }
 
-interface PresentmentRow {
+interface BounceRow {
   id: number;
   chequeId: number;
-  attemptNumber: number;
-  presentmentDate: string;
-  bankReference: string | null;
-  outcome: 'pending' | 'cleared' | 'bounced';
-  actualClearanceDate: string | null;
-  bankFee: number;
+  bouncedOn: string;
   notes: string | null;
-  journalId: number | null;
   createdAt: string | null;
   updatedAt: string | null;
 }
 
-interface CustodyRow {
-  id: number;
-  chequeId: number;
-  fromHolder: string | null;
-  toHolder: string;
-  eventDate: string;
-  notes: string | null;
-  createdAt: string | null;
-  updatedAt: string | null;
-}
+const CHEQUE_COLS = `id, chartId, tourId, chequeNumber, bankName, branchName, amount,
+      receivedDate, expectedClearanceDate, status, clearedJournalId,
+      actualClearanceDate, notes, createdAt, updatedAt`;
 
 const SQL = {
-  getById: `SELECT id, chartId, tourId, chequeNumber, bankName, branchName, amount,
-      receivedDate, expectedClearanceDate, status, holder, heldForCommission,
-      transferredToAgentAt, commissionSettlementId, commissionAppliedAmount,
-      clearedJournalId, actualClearanceDate, notes, createdAt, updatedAt
-    FROM cheques WHERE id = @id`,
-  listByFilters: `SELECT id, chartId, tourId, chequeNumber, bankName, branchName, amount,
-      receivedDate, expectedClearanceDate, status, holder, heldForCommission,
-      transferredToAgentAt, commissionSettlementId, commissionAppliedAmount,
-      clearedJournalId, actualClearanceDate, notes, createdAt, updatedAt
+  getById: `SELECT ${CHEQUE_COLS} FROM cheques WHERE id = @id`,
+  listByFilters: `SELECT ${CHEQUE_COLS}
     FROM cheques
     WHERE (@chartId IS NULL OR chartId = @chartId)
       AND (@tourId IS NULL OR tourId = @tourId)
       AND (@status IS NULL OR status = @status)
-      AND (@holder IS NULL OR holder = @holder)
     ORDER BY receivedDate DESC, id DESC`,
   insertCheque: `INSERT INTO cheques (chartId, tourId, chequeNumber, bankName, branchName,
-      amount, receivedDate, expectedClearanceDate, status, holder, notes)
+      amount, receivedDate, expectedClearanceDate, status, notes)
     VALUES (@chartId, @tourId, @chequeNumber, @bankName, @branchName, @amount,
-      @receivedDate, @expectedClearanceDate, 'pending', 'business', @notes)`,
+      @receivedDate, @expectedClearanceDate, 'pending', @notes)`,
   insertAllocation: `INSERT INTO cheque_allocations (chequeId, accountId, amount)
     VALUES (@chequeId, @accountId, @amount)`,
   deleteAllocations: `DELETE FROM cheque_allocations WHERE chequeId = @chequeId`,
   getAllocations: `SELECT id, chequeId, accountId, amount, createdAt, updatedAt
     FROM cheque_allocations WHERE chequeId = @chequeId`,
-  listDueOpen: `SELECT id, chartId, tourId, chequeNumber, bankName, branchName, amount,
-      receivedDate, expectedClearanceDate, status, holder, heldForCommission,
-      transferredToAgentAt, commissionSettlementId, commissionAppliedAmount,
-      clearedJournalId, actualClearanceDate, notes, createdAt, updatedAt
+  listDueOpen: `SELECT ${CHEQUE_COLS}
     FROM cheques
     WHERE status != 'cleared'
       AND expectedClearanceDate IS NOT NULL
       AND date(expectedClearanceDate) <= date(@asOf)
     ORDER BY expectedClearanceDate ASC, id ASC`,
-  getPresentments: `SELECT id, chequeId, attemptNumber, presentmentDate, bankReference,
-      outcome, actualClearanceDate, bankFee, notes, journalId, createdAt, updatedAt
-    FROM cheque_presentments WHERE chequeId = @chequeId ORDER BY attemptNumber ASC`,
-  getCustody: `SELECT id, chequeId, fromHolder, toHolder, eventDate, notes, createdAt, updatedAt
-    FROM cheque_custody_events WHERE chequeId = @chequeId ORDER BY id ASC`,
-  countPresentments: `SELECT COUNT(*) AS c FROM cheque_presentments WHERE chequeId = @chequeId`,
-  insertPresentment: `INSERT INTO cheque_presentments (chequeId, attemptNumber, presentmentDate,
-      bankReference, outcome, actualClearanceDate, bankFee, notes, journalId)
-    VALUES (@chequeId, @attemptNumber, @presentmentDate, @bankReference, @outcome,
-      @actualClearanceDate, @bankFee, @notes, @journalId)`,
-  insertCustody: `INSERT INTO cheque_custody_events (chequeId, fromHolder, toHolder, eventDate, notes)
-    VALUES (@chequeId, @fromHolder, @toHolder, @eventDate, @notes)`,
-  updateStatus: `UPDATE cheques SET status = @status, actualClearanceDate = @actualClearanceDate,
-      clearedJournalId = @clearedJournalId, commissionSettlementId = @commissionSettlementId,
-      commissionAppliedAmount = @commissionAppliedAmount WHERE id = @id`,
-  updateHolder: `UPDATE cheques SET holder = @holder, transferredToAgentAt = @transferredToAgentAt,
-      heldForCommission = @heldForCommission WHERE id = @id`,
+  getBounces: `SELECT id, chequeId, bouncedOn, notes, createdAt, updatedAt
+    FROM cheque_bounces WHERE chequeId = @chequeId ORDER BY id ASC`,
+  insertBounce: `INSERT INTO cheque_bounces (chequeId, bouncedOn, notes)
+    VALUES (@chequeId, @bouncedOn, @notes)`,
+  updateCleared: `UPDATE cheques SET status = 'cleared',
+      actualClearanceDate = @actualClearanceDate,
+      clearedJournalId = @clearedJournalId WHERE id = @id`,
 };
 
 const ensure = async (cond: boolean, msg: string): Promise<void> => {
@@ -158,8 +116,7 @@ export class ChequeService {
   private mapCheque(
     row: ChequeRow,
     allocations: AllocationRow[],
-    presentments: PresentmentRow[],
-    custody: CustodyRow[],
+    bounces: BounceRow[],
   ): Cheque {
     return {
       id: row.id,
@@ -172,24 +129,9 @@ export class ChequeService {
       receivedDate: row.receivedDate,
       expectedClearanceDate: row.expectedClearanceDate,
       status: row.status,
-      holder: row.holder,
-      heldForCommission: row.heldForCommission === 1,
-      transferredToAgentAt: row.transferredToAgentAt,
-      commissionSettlementId: row.commissionSettlementId,
-      commissionAppliedAmount: row.commissionAppliedAmount,
       clearedJournalId: row.clearedJournalId,
       actualClearanceDate: row.actualClearanceDate,
       notes: row.notes,
-      custodyEvents: custody.map((c) => ({
-        id: c.id,
-        chequeId: c.chequeId,
-        fromHolder: c.fromHolder as ChequeHolder | null,
-        toHolder: c.toHolder as ChequeHolder,
-        eventDate: c.eventDate,
-        notes: c.notes,
-        createdAt: c.createdAt ?? undefined,
-        updatedAt: c.updatedAt ?? undefined,
-      })),
       allocations: allocations.map((a) => ({
         id: a.id,
         chequeId: a.chequeId,
@@ -198,69 +140,47 @@ export class ChequeService {
         createdAt: a.createdAt ?? undefined,
         updatedAt: a.updatedAt ?? undefined,
       })),
-      presentments: presentments.map((p) => ({
-        id: p.id,
-        chequeId: p.chequeId,
-        attemptNumber: p.attemptNumber,
-        presentmentDate: p.presentmentDate,
-        bankReference: p.bankReference,
-        outcome: p.outcome,
-        actualClearanceDate: p.actualClearanceDate,
-        bankFee: p.bankFee,
-        notes: p.notes,
-        journalId: p.journalId,
-        createdAt: p.createdAt ?? undefined,
-        updatedAt: p.updatedAt ?? undefined,
+      bounces: bounces.map((b) => ({
+        id: b.id,
+        chequeId: b.chequeId,
+        bouncedOn: b.bouncedOn,
+        notes: b.notes,
+        createdAt: b.createdAt ?? undefined,
+        updatedAt: b.updatedAt ?? undefined,
       })),
       createdAt: row.createdAt ?? undefined,
       updatedAt: row.updatedAt ?? undefined,
     };
   }
 
-  async getCheque(id: number): Promise<Cheque> {
-    const row = await this.ownsCheque(id);
+  private async loadCheque(id: number, row?: ChequeRow): Promise<Cheque> {
+    const cheque = row ?? (await this.ownsCheque(id));
     const allocations = await this.db.all<AllocationRow>(SQL.getAllocations, {
       chequeId: id,
     });
-    const presentments = await this.db.all<PresentmentRow>(
-      SQL.getPresentments,
-      {
-        chequeId: id,
-      },
-    );
-    const custody = await this.db.all<CustodyRow>(SQL.getCustody, {
+    const bounces = await this.db.all<BounceRow>(SQL.getBounces, {
       chequeId: id,
     });
-    return this.mapCheque(row, allocations, presentments, custody);
+    return this.mapCheque(cheque, allocations, bounces);
+  }
+
+  async getCheque(id: number): Promise<Cheque> {
+    return this.loadCheque(id);
   }
 
   async listCheques(filters?: {
     chartId?: number;
     tourId?: number;
     status?: ChequeStatus;
-    holder?: ChequeHolder;
   }): Promise<Cheque[]> {
     const rows = await this.db.all<ChequeRow>(SQL.listByFilters, {
       chartId: filters?.chartId ?? null,
       tourId: filters?.tourId ?? null,
       status: filters?.status ?? null,
-      holder: filters?.holder ?? null,
     });
     const out: Cheque[] = [];
     for (const r of rows) {
-      const allocations = await this.db.all<AllocationRow>(SQL.getAllocations, {
-        chequeId: r.id,
-      });
-
-      const presentments = await this.db.all<PresentmentRow>(
-        SQL.getPresentments,
-        { chequeId: r.id },
-      );
-
-      const custody = await this.db.all<CustodyRow>(SQL.getCustody, {
-        chequeId: r.id,
-      });
-      out.push(this.mapCheque(r, allocations, presentments, custody));
+      out.push(await this.loadCheque(r.id, r));
     }
     return out;
   }
@@ -345,7 +265,7 @@ export class ChequeService {
       { requireExactSum: false },
     );
 
-    const result = await this.db.transaction(async () => {
+    return this.db.transaction(async () => {
       const res = await this.db.run(SQL.insertCheque, {
         chartId: input.chartId,
         tourId: input.tourId ?? null,
@@ -359,55 +279,8 @@ export class ChequeService {
       });
       const chequeId = Number(res.lastInsertRowid);
       await this.replaceAllocations(chequeId, allocations);
-      // initial custody event
-      await this.db.run(SQL.insertCustody, {
-        chequeId,
-        fromHolder: null,
-        toHolder: 'business',
-        eventDate: input.receivedDate,
-        notes: 'received',
-      });
       return chequeId;
     });
-    return result;
-  }
-
-  async addPresentment(input: AddPresentmentInput): Promise<number> {
-    const cheque = await this.ownsCheque(input.chequeId);
-    await ensure(cheque.status !== 'cleared', 'Cheque is already cleared');
-
-    await ensure(
-      input.outcome !== 'cleared',
-      'Use clearCheque to record a clearance with posting',
-    );
-
-    const count = await this.db.get<{ c: number }>(SQL.countPresentments, {
-      chequeId: input.chequeId,
-    });
-    const attemptNumber = (count?.c ?? 0) + 1;
-
-    const res = await this.db.run(SQL.insertPresentment, {
-      chequeId: input.chequeId,
-      attemptNumber,
-      presentmentDate: input.presentmentDate,
-      bankReference: input.bankReference ?? null,
-      outcome: input.outcome,
-      actualClearanceDate: input.actualClearanceDate ?? null,
-      bankFee: input.bankFee ?? 0,
-      notes: input.notes ?? null,
-      journalId: null,
-    });
-
-    // status transition
-    const newStatus: ChequeStatus =
-      input.outcome === 'bounced' ? 'bounced' : 'presented';
-    if (cheque.status !== 'cleared') {
-      await this.db.run(
-        `UPDATE cheques SET status = @status WHERE id = @id AND status != 'cleared'`,
-        { status: newStatus, id: input.chequeId },
-      );
-    }
-    return Number(res.lastInsertRowid);
   }
 
   async clearCheque(input: ClearChequeInput): Promise<Cheque> {
@@ -435,7 +308,6 @@ export class ChequeService {
       });
 
       if (postJournal) {
-        // re-validate stored rows for journal posting
         this.normalizeAllocations(
           allocations.map((a) => ({
             accountId: a.accountId,
@@ -448,28 +320,6 @@ export class ChequeService {
           Number(input.bankAccountId) > 0,
           'Bank account is required to post a clearance journal',
         );
-      }
-
-      // resolve/create presentment
-      let presentmentId = input.presentmentId ?? null;
-      const count = await this.db.get<{ c: number }>(SQL.countPresentments, {
-        chequeId: input.chequeId,
-      });
-      const attemptNumber = (count?.c ?? 0) + (presentmentId ? 0 : 1);
-
-      if (!presentmentId) {
-        const res = await this.db.run(SQL.insertPresentment, {
-          chequeId: input.chequeId,
-          attemptNumber,
-          presentmentDate: input.actualClearanceDate,
-          bankReference: null,
-          outcome: 'cleared',
-          actualClearanceDate: input.actualClearanceDate,
-          bankFee: 0,
-          notes: 'clearance',
-          journalId: null,
-        });
-        presentmentId = Number(res.lastInsertRowid);
       }
 
       let journalId: number | null = null;
@@ -512,22 +362,13 @@ export class ChequeService {
         journalId = latest?.id ?? null;
       }
 
-      await this.db.run(
-        `UPDATE cheque_presentments SET journalId = @journalId, outcome = 'cleared', actualClearanceDate = @date
-         WHERE id = @id`,
-        { journalId, date: input.actualClearanceDate, id: presentmentId },
-      );
-
-      await this.db.run(SQL.updateStatus, {
-        status: 'cleared',
+      await this.db.run(SQL.updateCleared, {
         actualClearanceDate: input.actualClearanceDate,
         clearedJournalId: journalId,
-        commissionSettlementId: input.commissionSettlementId ?? null,
-        commissionAppliedAmount: input.commissionAppliedAmount ?? null,
         id: input.chequeId,
       });
 
-      return this.getCheque(input.chequeId);
+      return this.loadCheque(input.chequeId);
     });
   }
 
@@ -539,89 +380,31 @@ export class ChequeService {
     const rows = await this.db.all<ChequeRow>(SQL.listDueOpen, { asOf: day });
     const out: Cheque[] = [];
     for (const r of rows) {
-      const allocations = await this.db.all<AllocationRow>(SQL.getAllocations, {
-        chequeId: r.id,
-      });
-
-      const presentments = await this.db.all<PresentmentRow>(
-        SQL.getPresentments,
-        { chequeId: r.id },
-      );
-
-      const custody = await this.db.all<CustodyRow>(SQL.getCustody, {
-        chequeId: r.id,
-      });
-      out.push(this.mapCheque(r, allocations, presentments, custody));
+      out.push(await this.loadCheque(r.id, r));
     }
     return out;
   }
 
   async markBounced(
     chequeId: number,
-    presentmentDate: string,
+    bouncedOn: string,
     notes?: string | null,
   ): Promise<number> {
     const cheque = await this.ownsCheque(chequeId);
     await ensure(cheque.status !== 'cleared', 'Cheque is already cleared');
-    await ensure(
-      ISO_DAY.test(presentmentDate),
-      'Presentment date must be yyyy-MM-dd',
-    );
+    await ensure(ISO_DAY.test(bouncedOn), 'Bounce date must be yyyy-MM-dd');
 
-    const count = await this.db.get<{ c: number }>(SQL.countPresentments, {
-      chequeId,
-    });
-    const attemptNumber = (count?.c ?? 0) + 1;
-
-    const res = await this.db.run(SQL.insertPresentment, {
-      chequeId,
-      attemptNumber,
-      presentmentDate,
-      bankReference: null,
-      outcome: 'bounced',
-      actualClearanceDate: null,
-      bankFee: 0,
-      notes: notes ?? null,
-      journalId: null,
-    });
-
-    await this.db.run(
-      `UPDATE cheques SET status = 'bounced' WHERE id = @id AND status != 'cleared'`,
-      { id: chequeId },
-    );
-    return Number(res.lastInsertRowid);
-  }
-
-  async transferCustody(input: TransferCustodyInput): Promise<void> {
-    const cheque = await this.ownsCheque(input.chequeId);
-    await ensure(
-      cheque.status !== 'cleared',
-      'Cannot transfer a cleared cheque',
-    );
-    await ensure(
-      ISO_DAY.test(input.eventDate),
-      'Event date must be yyyy-MM-dd',
-    );
-
-    await this.db.transaction(async () => {
-      await this.db.run(SQL.insertCustody, {
-        chequeId: input.chequeId,
-        fromHolder: cheque.holder,
-        toHolder: input.toHolder,
-        eventDate: input.eventDate,
-        notes: input.notes ?? null,
+    return this.db.transaction(async () => {
+      const res = await this.db.run(SQL.insertBounce, {
+        chequeId,
+        bouncedOn,
+        notes: notes ?? null,
       });
-      const heldForCommission =
-        input.heldForCommission || cheque.heldForCommission ? 1 : 0;
-      await this.db.run(SQL.updateHolder, {
-        holder: input.toHolder,
-        transferredToAgentAt:
-          input.toHolder === 'agent'
-            ? input.eventDate
-            : cheque.transferredToAgentAt,
-        heldForCommission,
-        id: input.chequeId,
-      });
+      await this.db.run(
+        `UPDATE cheques SET status = 'bounced' WHERE id = @id AND status != 'cleared'`,
+        { id: chequeId },
+      );
+      return Number(res.lastInsertRowid);
     });
   }
 
@@ -634,50 +417,5 @@ export class ChequeService {
       tourId: filters?.tourId,
     });
     return all.filter((c) => c.status !== 'cleared');
-  }
-
-  async applyToCommission(
-    chequeId: number,
-    settlementId: number,
-    amount: number,
-  ): Promise<void> {
-    const cheque = await this.ownsCheque(chequeId);
-    await ensure(
-      cheque.commissionSettlementId == null,
-      'Cheque already linked to a commission settlement',
-    );
-    await ensure(amount > 0, 'Applied amount must be > 0');
-    await ensure(
-      amount <= cheque.amount + 0.001,
-      'Applied amount exceeds cheque amount',
-    );
-
-    const settlement = await this.db.get<{ netCommission: number | null }>(
-      `SELECT netCommission FROM agent_tour_collection_settlements WHERE id = @id`,
-      { id: settlementId },
-    );
-    if (settlement) {
-      const paidRow = await this.db.get<{ paid: number | null }>(
-        `SELECT COALESCE(SUM(commissionAppliedAmount), 0) AS paid
-         FROM cheques
-         WHERE commissionSettlementId = @id AND id != @chequeId`,
-        { id: settlementId, chequeId },
-      );
-      const paid = paidRow?.paid ?? 0;
-      const remaining = (settlement.netCommission ?? 0) - paid;
-      await ensure(
-        amount <= remaining + 0.001,
-        'Applied amount exceeds outstanding commission payable',
-      );
-    }
-
-    await this.db.run(SQL.updateStatus, {
-      status: cheque.status,
-      actualClearanceDate: cheque.actualClearanceDate,
-      clearedJournalId: cheque.clearedJournalId,
-      commissionSettlementId: settlementId,
-      commissionAppliedAmount: amount,
-      id: chequeId,
-    });
   }
 }

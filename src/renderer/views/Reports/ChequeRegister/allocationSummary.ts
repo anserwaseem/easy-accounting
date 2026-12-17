@@ -1,17 +1,12 @@
-import type {
-  Account,
-  Cheque,
-  ChequeAllocation,
-  ChequePresentment,
-} from '@/types';
+import type { Account, Cheque, ChequeAllocation, ChequeBounce } from '@/types';
 import { formatDisplayDate } from '@/lib/displayDate';
 
 const asText = (value: unknown): string =>
   typeof value === 'string' ? value : value == null ? '' : String(value);
 
 /** every bank return for this cheque, oldest first */
-export const listBouncePresentments = (cheque: Cheque): ChequePresentment[] =>
-  (cheque.presentments ?? []).filter((p) => p.outcome === 'bounced');
+export const listChequeBounces = (cheque: Cheque): ChequeBounce[] =>
+  cheque.bounces ?? [];
 
 /** table/export label: Name (code) — matches Sales by Customer etc. */
 export const formatAccountLabel = (
@@ -66,27 +61,15 @@ export const formatAllocationSummary = (
     .join(' · ');
 };
 
-/** ignore system presentment tags like "clearance" / "received" */
-const isUserFacingNote = (note: string): boolean => {
-  const n = note.trim().toLowerCase();
-  if (!n) return false;
-  return n !== 'clearance' && n !== 'received';
-};
-
-/** bounce notes win when bounced; else user notes only (not system tags) */
+/** bounce notes win when bounced; else cheque notes */
 export const formatChequeNotes = (cheque: Cheque): string => {
   const own = asText(cheque.notes).trim();
-  const presentments = cheque.presentments ?? [];
-  let latestPresentmentNote = '';
-  for (let i = presentments.length - 1; i >= 0; i -= 1) {
-    const note = asText(presentments[i]?.notes).trim();
-    if (isUserFacingNote(note)) {
-      latestPresentmentNote = note;
-      break;
-    }
-  }
-  if (cheque.status === 'bounced') {
-    return latestPresentmentNote || own;
+  if (cheque.status !== 'bounced') return own;
+
+  const bounces = cheque.bounces ?? [];
+  for (let i = bounces.length - 1; i >= 0; i -= 1) {
+    const note = asText(bounces[i]?.notes).trim();
+    if (note) return note;
   }
   return own;
 };
@@ -96,10 +79,10 @@ export const statusDateForCheque = (cheque: Cheque): string => {
   if (cheque.status === 'cleared') {
     return cheque.actualClearanceDate ?? '';
   }
-  if (cheque.status === 'bounced' || cheque.status === 'presented') {
-    const presentments = cheque.presentments ?? [];
-    for (let i = presentments.length - 1; i >= 0; i -= 1) {
-      const d = presentments[i]?.presentmentDate;
+  if (cheque.status === 'bounced') {
+    const bounces = cheque.bounces ?? [];
+    for (let i = bounces.length - 1; i >= 0; i -= 1) {
+      const d = bounces[i]?.bouncedOn;
       if (d) return d;
     }
     return '';

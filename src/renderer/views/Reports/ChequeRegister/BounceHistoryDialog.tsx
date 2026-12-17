@@ -10,7 +10,7 @@ import {
 } from '@/renderer/shad/ui/dialog';
 import { Button } from '@/renderer/shad/ui/button';
 import { formatDisplayDate } from '@/lib/displayDate';
-import { listBouncePresentments } from './allocationSummary';
+import { listChequeBounces } from './allocationSummary';
 
 interface BounceHistoryDialogProps {
   open: boolean;
@@ -25,7 +25,7 @@ export const BounceHistoryDialog: React.FC<BounceHistoryDialogProps> = ({
 }) => {
   if (!cheque) return null;
 
-  const bounces = listBouncePresentments(cheque);
+  const bounces = listChequeBounces(cheque);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -41,9 +41,9 @@ export const BounceHistoryDialog: React.FC<BounceHistoryDialogProps> = ({
 
         {bounces.length > 0 ? (
           <ol className="space-y-3 py-1">
-            {bounces.map((p, idx) => (
+            {bounces.map((b, idx) => (
               <li
-                key={p.id ?? `${p.attemptNumber}-${p.presentmentDate}`}
+                key={b.id ?? `${b.bouncedOn}-${idx}`}
                 className="rounded-md border px-3 py-2"
               >
                 <div className="flex items-baseline justify-between gap-2">
@@ -55,12 +55,12 @@ export const BounceHistoryDialog: React.FC<BounceHistoryDialogProps> = ({
                       : `${idx + 1}th bounce`}
                   </span>
                   <span className="text-xs text-muted-foreground tabular-nums">
-                    {formatDisplayDate(p.presentmentDate)}
+                    {formatDisplayDate(b.bouncedOn)}
                   </span>
                 </div>
-                {p.notes?.trim() ? (
+                {b.notes?.trim() ? (
                   <p className="mt-1 text-sm text-muted-foreground">
-                    {p.notes.trim()}
+                    {b.notes.trim()}
                   </p>
                 ) : (
                   <p className="mt-1 text-xs text-muted-foreground italic">

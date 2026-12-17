@@ -16,7 +16,7 @@ jest.mock('electron-log', () => ({
   },
 }));
 
-describe('core migration 057 (cheques)', () => {
+describe('core migration 058 (cheques)', () => {
   let db: InstanceType<typeof Database>;
   let driver: BetterSqliteDriver;
 
@@ -29,17 +29,19 @@ describe('core migration 057 (cheques)', () => {
   afterEach(() => db.close());
 
   it('creates cheque tables', () => {
-    for (const t of [
-      'cheques',
-      'cheque_allocations',
-      'cheque_presentments',
-      'cheque_custody_events',
-    ]) {
+    for (const t of ['cheques', 'cheque_allocations', 'cheque_bounces']) {
       const cols = db.prepare(`PRAGMA table_info("${t}")`).all() as {
         name: string;
       }[];
       expect(cols.map((c) => c.name)).toContain('uuid');
     }
+    expect(
+      db
+        .prepare(
+          `SELECT name FROM sqlite_master WHERE type='table' AND name IN ('cheque_presentments','cheque_custody_events')`,
+        )
+        .all(),
+    ).toEqual([]);
   });
 
   it('is idempotent', async () => {

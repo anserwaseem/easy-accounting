@@ -995,9 +995,7 @@ export interface PostCommissionSettlementPayload {
 // Cheque lifecycle (migration 058)
 // ==========================================
 
-export type ChequeStatus = 'pending' | 'presented' | 'cleared' | 'bounced';
-export type ChequeHolder = 'business' | 'agent' | 'bank';
-export type ChequePresentmentOutcome = 'pending' | 'cleared' | 'bounced';
+export type ChequeStatus = 'pending' | 'cleared' | 'bounced';
 
 export interface ChequeAllocation {
   id?: number;
@@ -1009,27 +1007,10 @@ export interface ChequeAllocation {
   updatedAt?: string;
 }
 
-export interface ChequePresentment {
+export interface ChequeBounce {
   id?: number;
   chequeId: number;
-  attemptNumber: number;
-  presentmentDate: string;
-  bankReference?: string | null;
-  outcome: ChequePresentmentOutcome;
-  actualClearanceDate?: string | null;
-  bankFee?: number;
-  notes?: string | null;
-  journalId?: number | null;
-  createdAt?: string;
-  updatedAt?: string;
-}
-
-export interface ChequeCustodyEvent {
-  id?: number;
-  chequeId: number;
-  fromHolder: ChequeHolder | null;
-  toHolder: ChequeHolder;
-  eventDate: string;
+  bouncedOn: string;
   notes?: string | null;
   createdAt?: string;
   updatedAt?: string;
@@ -1046,17 +1027,11 @@ export interface Cheque {
   receivedDate: string;
   expectedClearanceDate?: string | null;
   status: ChequeStatus;
-  holder: ChequeHolder;
-  heldForCommission?: boolean;
-  transferredToAgentAt?: string | null;
-  commissionSettlementId?: number | null;
-  commissionAppliedAmount?: number | null;
   clearedJournalId?: number | null;
   actualClearanceDate?: string | null;
   notes?: string | null;
   allocations?: ChequeAllocation[];
-  presentments?: ChequePresentment[];
-  custodyEvents?: ChequeCustodyEvent[];
+  bounces?: ChequeBounce[];
   createdAt?: string;
   updatedAt?: string;
 }
@@ -1075,16 +1050,6 @@ export interface RecordChequeInput {
   notes?: string | null;
 }
 
-export interface AddPresentmentInput {
-  chequeId: number;
-  presentmentDate: string;
-  bankReference?: string | null;
-  outcome: ChequePresentmentOutcome;
-  actualClearanceDate?: string | null;
-  bankFee?: number;
-  notes?: string | null;
-}
-
 export interface ClearChequeInput {
   chequeId: number;
   actualClearanceDate: string;
@@ -1093,17 +1058,6 @@ export interface ClearChequeInput {
   bankAccountId?: number | null;
   /** replace stored allocations before clear (optional amounts unless postJournal) */
   allocations?: Array<{ accountId: number; amount?: number | null }>;
-  presentmentId?: number | null;
-  commissionSettlementId?: number | null;
-  commissionAppliedAmount?: number | null;
-}
-
-export interface TransferCustodyInput {
-  chequeId: number;
-  toHolder: ChequeHolder;
-  eventDate: string;
-  heldForCommission?: boolean;
-  notes?: string | null;
 }
 
 // ==========================================

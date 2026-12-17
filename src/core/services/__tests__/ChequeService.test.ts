@@ -106,11 +106,10 @@ describe('ChequeService', () => {
     });
     const c = await fx.cheque.getCheque(id);
     expect(c.status).toBe('pending');
-    expect(c.holder).toBe('business');
     expect(c.amount).toBe(100);
     expect(c.allocations).toHaveLength(1);
     expect(c.allocations?.[0].amount).toBe(100);
-    expect(c.presentments).toHaveLength(0);
+    expect(c.bounces).toHaveLength(0);
     expect(c.chequeNumber).toBe('CHQ-1');
   });
 
@@ -196,7 +195,7 @@ describe('ChequeService', () => {
     ).rejects.toThrow('already cleared');
   });
 
-  it('marks bounced and allows re-presentment then clearance', async () => {
+  it('marks bounced (with history) and allows later clearance', async () => {
     const id = await fx.cheque.recordReceivedCheque({
       chartId: fx.agentHeadId,
       chequeNumber: 'CHQ-4',
@@ -204,20 +203,18 @@ describe('ChequeService', () => {
       receivedDate: '2026-01-01',
       allocations: [{ accountId: fx.shopId, amount: 50 }],
     });
-    const p1 = await fx.cheque.markBounced(id, '2026-01-05', 'bounced once');
-    expect(p1).toBeGreaterThan(0);
+    const b1 = await fx.cheque.markBounced(id, '2026-01-05', 'bounced once');
+    expect(b1).toBeGreaterThan(0);
     const after = await fx.cheque.getCheque(id);
     expect(after.status).toBe('bounced');
-    expect(after.presentments).toHaveLength(1);
-    expect(after.presentments?.[0].outcome).toBe('bounced');
+    expect(after.bounces).toHaveLength(1);
+    expect(after.bounces?.[0].bouncedOn).toBe('2026-01-05');
+    expect(after.bounces?.[0].notes).toBe('bounced once');
 
-    const p2 = await fx.cheque.addPresentment({
-      chequeId: id,
-      presentmentDate: '2026-01-10',
-      outcome: 'pending',
-      notes: 're-presented',
-    });
-    expect(p2).toBeGreaterThan(0);
+    const b2 = await fx.cheque.markBounced(id, '2026-01-08', 'bounced again');
+    expect(b2).toBeGreaterThan(0);
+    expect((await fx.cheque.getCheque(id)).bounces).toHaveLength(2);
+
     const cleared = await fx.cheque.clearCheque({
       chequeId: id,
       bankAccountId: fx.bankId,
@@ -226,6 +223,7 @@ describe('ChequeService', () => {
     });
     expect(cleared.status).toBe('cleared');
     expect(cleared.actualClearanceDate).toBe('2026-01-12');
+    expect(cleared.bounces).toHaveLength(2);
   });
 
   it('lists due open cheques by expected clearance date', async () => {
@@ -245,45 +243,5 @@ describe('ChequeService', () => {
     });
     const due = await fx.cheque.listDueCheques('2026-01-15');
     expect(due.map((c) => c.chequeNumber)).toEqual(['DUE-1']);
-  });
-
-  it('transfers custody without clearing and logs an event', async () => {
-    const id = await fx.cheque.recordReceivedCheque({
-      chartId: fx.agentHeadId,
-      chequeNumber: 'CHQ-5',
-      amount: 75,
-      receivedDate: '2026-01-01',
-      allocations: [{ accountId: fx.shopId, amount: 75 }],
-    });
-    await fx.cheque.transferCustody({
-      chequeId: id,
-      toHolder: 'agent',
-      eventDate: '2026-01-02',
-      heldForCommission: true,
-      notes: 'handed to agent',
-    });
-    const c = await fx.cheque.getCheque(id);
-    expect(c.status).toBe('pending');
-    expect(c.holder).toBe('agent');
-    expect(c.heldForCommission).toBe(true);
-    expect(c.presentments).toHaveLength(0);
-    expect(c.custodyEvents).toHaveLength(2);
-  });
-
-  it('links a cheque to a commission settlement with duplicate guard', async () => {
-    const id = await fx.cheque.recordReceivedCheque({
-      chartId: fx.agentHeadId,
-      chequeNumber: 'CHQ-6',
-      amount: 40,
-      receivedDate: '2026-01-01',
-      allocations: [{ accountId: fx.shopId, amount: 40 }],
-    });
-    await fx.cheque.applyToCommission(id, 999, 40);
-    const c = await fx.cheque.getCheque(id);
-    expect(c.commissionSettlementId).toBe(999);
-    expect(c.commissionAppliedAmount).toBe(40);
-    await expect(fx.cheque.applyToCommission(id, 1000, 10)).rejects.toThrow(
-      'already linked',
-    );
   });
 });

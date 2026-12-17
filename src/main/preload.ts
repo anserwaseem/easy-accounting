@@ -68,11 +68,8 @@ import type {
   TourCollectionCommissionSettlement,
   Cheque,
   ChequeStatus,
-  ChequeHolder,
   RecordChequeInput,
-  AddPresentmentInput,
   ClearChequeInput,
-  TransferCustodyInput,
 } from '../types';
 import type { AdvancedCapability } from '../core/advancedCapabilities';
 import type { PublishConfig, PublishConfigInput } from './utils/publishConfig';
@@ -635,7 +632,6 @@ const electronHandler = {
     chartId?: number;
     tourId?: number;
     status?: ChequeStatus;
-    holder?: ChequeHolder;
   }) => ipcRenderer.invoke('cheque:list', filters) as Promise<Cheque[]>,
   listDueCheques: (asOf?: string) =>
     ipcRenderer.invoke('cheque:listDue', asOf) as Promise<Cheque[]>,
@@ -643,36 +639,21 @@ const electronHandler = {
     ipcRenderer.invoke('cheque:showDueNotification', count) as Promise<void>,
   recordCheque: (input: RecordChequeInput) =>
     ipcRenderer.invoke('cheque:record', input) as Promise<number>,
-  addChequePresentment: (input: AddPresentmentInput) =>
-    ipcRenderer.invoke('cheque:present', input) as Promise<number>,
   clearCheque: (input: ClearChequeInput) =>
     ipcRenderer.invoke('cheque:clear', input) as Promise<Cheque>,
   markChequeBounced: (
     chequeId: number,
-    presentmentDate: string,
+    bouncedOn: string,
     notes?: string | null,
   ) =>
     ipcRenderer.invoke(
       'cheque:bounce',
       chequeId,
-      presentmentDate,
+      bouncedOn,
       notes,
     ) as Promise<number>,
-  transferChequeCustody: (input: TransferCustodyInput) =>
-    ipcRenderer.invoke('cheque:transfer', input) as Promise<void>,
   listUnresolvedCheques: (filters?: { chartId?: number; tourId?: number }) =>
     ipcRenderer.invoke('cheque:unresolved', filters) as Promise<Cheque[]>,
-  applyChequeToCommission: (
-    chequeId: number,
-    settlementId: number,
-    amount: number,
-  ) =>
-    ipcRenderer.invoke(
-      'cheque:applyToCommission',
-      chequeId,
-      settlementId,
-      amount,
-    ) as Promise<void>,
   /**
    * Insert an account
    * @param account The account to insert
