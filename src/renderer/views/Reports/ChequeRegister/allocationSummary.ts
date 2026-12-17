@@ -1,8 +1,10 @@
 import type { Account, Cheque, ChequeAllocation } from '@/types';
+import { formatDisplayDate } from '@/lib/displayDate';
 
 const asText = (value: unknown): string =>
   typeof value === 'string' ? value : value == null ? '' : String(value);
 
+/** table/export label: Name (code) — matches Sales by Customer etc. */
 export const formatAccountLabel = (
   account: Account | undefined,
   id: number,
@@ -10,7 +12,7 @@ export const formatAccountLabel = (
   if (!account) return `#${id}`;
   const code = asText(account.code).trim();
   const name = asText(account.name).trim() || `#${id}`;
-  return code ? `${code} · ${name}` : name;
+  return code ? `${name} (${code})` : name;
 };
 
 export const formatAllocationSummary = (
@@ -30,7 +32,7 @@ export const formatAllocationSummary = (
     .join(' · ');
 };
 
-/** bounce/presentment notes win when status is bounced/presented; else cheque notes */
+/** bounce notes win when bounced; else cheque notes / latest presentment note */
 export const formatChequeNotes = (cheque: Cheque): string => {
   const own = asText(cheque.notes).trim();
   const presentments = cheque.presentments ?? [];
@@ -42,10 +44,31 @@ export const formatChequeNotes = (cheque: Cheque): string => {
       break;
     }
   }
-  if (cheque.status === 'bounced' || cheque.status === 'presented') {
+  if (cheque.status === 'bounced') {
     return latestPresentmentNote || own;
   }
   return own || latestPresentmentNote;
+};
+
+/** date shown under the status pill */
+export const statusDateForCheque = (cheque: Cheque): string => {
+  if (cheque.status === 'cleared') {
+    return cheque.actualClearanceDate ?? '';
+  }
+  if (cheque.status === 'bounced' || cheque.status === 'presented') {
+    const presentments = cheque.presentments ?? [];
+    for (let i = presentments.length - 1; i >= 0; i -= 1) {
+      const d = presentments[i]?.presentmentDate;
+      if (d) return d;
+    }
+    return '';
+  }
+  return cheque.expectedClearanceDate ?? '';
+};
+
+export const formatStatusDate = (cheque: Cheque): string => {
+  const raw = statusDateForCheque(cheque);
+  return raw ? formatDisplayDate(raw) : '';
 };
 
 export const toLocalDay = (d = new Date()): string =>

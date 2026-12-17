@@ -18,11 +18,7 @@ import { toast } from '@/renderer/shad/ui/use-toast';
 import VirtualSelect from '@/renderer/components/VirtualSelect';
 import { AppDateInput } from '@/renderer/components/AppDateInput';
 import { toLocalDateInputValue } from '@/renderer/lib/localDate';
-import {
-  renderAccountSelectItem,
-  renderAccountTriggerValue,
-  selectPortalContainer,
-} from './accountSelectUi';
+import { renderAccountTriggerValue } from './accountSelectUi';
 
 interface AllocDraft {
   key: string;
@@ -106,7 +102,7 @@ export const ClearChequeDialog: React.FC<ClearChequeDialogProps> = ({
       if (!bankAccountId) {
         toast({
           title: 'Debit account required',
-          description: 'Pick the bank/cash account to debit.',
+          description: 'Pick the account to debit.',
           variant: 'destructive',
         });
         return;
@@ -163,25 +159,22 @@ export const ClearChequeDialog: React.FC<ClearChequeDialogProps> = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl gap-0 overflow-hidden p-0 max-h-[90vh] flex flex-col">
-        <DialogHeader className="px-6 pt-6 pb-3 border-b shrink-0">
+      <DialogContent className="max-w-xl">
+        <DialogHeader>
           <DialogTitle>Clear cheque #{cheque.chequeNumber}</DialogTitle>
           <DialogDescription>
-            Amount {chequeAmount.toLocaleString()}. Ledger stays unchanged
-            unless you post a receipt journal.
+            Amount {chequeAmount.toLocaleString()}. Ledger unchanged unless you
+            post a receipt journal.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="px-6 py-4 space-y-4 overflow-y-auto min-h-0 flex-1">
+        <div className="space-y-4">
           <div className="grid gap-1.5">
             <Label>Cleared on</Label>
             <AppDateInput
               value={actualClearanceDate}
               onChange={setActualClearanceDate}
             />
-            <p className="text-xs text-muted-foreground">
-              Bank-confirmed date (shown on the register as Cleared on).
-            </p>
           </div>
 
           <div className="flex items-start gap-2 rounded-md border p-3">
@@ -194,24 +187,22 @@ export const ClearChequeDialog: React.FC<ClearChequeDialogProps> = ({
             <div className="grid gap-0.5">
               <Label htmlFor="post-journal">Post receipt journal</Label>
               <p className="text-xs text-muted-foreground">
-                Debit a cash/bank account, credit the customer allocations.
+                Debit cash/bank (or any account), credit customer allocations.
               </p>
             </div>
           </div>
 
           {postJournal && (
             <div className="grid gap-1.5">
-              <Label>Debit account (cash / bank / etc.)</Label>
+              <Label>Debit account</Label>
               <VirtualSelect
                 options={accounts}
                 value={bankAccountId}
                 onChange={(v) => setBankAccountId(Number(v))}
                 placeholder="Search any account…"
                 searchFields={['name', 'code', 'headName']}
-                searchPlaceholder="Search name, code, or head…"
-                renderSelectItem={renderAccountSelectItem}
+                searchPlaceholder="Search name or code…"
                 renderTriggerValue={renderAccountTriggerValue}
-                container={selectPortalContainer()}
               />
             </div>
           )}
@@ -250,9 +241,7 @@ export const ClearChequeDialog: React.FC<ClearChequeDialogProps> = ({
                     placeholder="Customer account"
                     searchFields={['name', 'code']}
                     searchPlaceholder="Search name or code…"
-                    renderSelectItem={renderAccountSelectItem}
                     renderTriggerValue={renderAccountTriggerValue}
-                    container={selectPortalContainer()}
                   />
                 </div>
                 <Input
@@ -289,7 +278,7 @@ export const ClearChequeDialog: React.FC<ClearChequeDialogProps> = ({
           </div>
         </div>
 
-        <DialogFooter className="px-6 py-4 border-t shrink-0">
+        <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>

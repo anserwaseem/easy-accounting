@@ -17,11 +17,7 @@ import { toast } from '@/renderer/shad/ui/use-toast';
 import VirtualSelect from '@/renderer/components/VirtualSelect';
 import { AppDateInput } from '@/renderer/components/AppDateInput';
 import { toLocalDateInputValue } from '@/renderer/lib/localDate';
-import {
-  renderAccountSelectItem,
-  renderAccountTriggerValue,
-  selectPortalContainer,
-} from './accountSelectUi';
+import { renderAccountTriggerValue } from './accountSelectUi';
 
 interface AllocDraft {
   key: string;
@@ -193,16 +189,15 @@ export const RecordChequeDialog: React.FC<RecordChequeDialogProps> = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl gap-0 overflow-hidden p-0 max-h-[90vh] flex flex-col">
-        <DialogHeader className="px-6 pt-6 pb-3 border-b shrink-0">
+      <DialogContent className="max-w-xl">
+        <DialogHeader>
           <DialogTitle>Record cheque</DialogTitle>
           <DialogDescription>
-            Paper in hand only — customer ledger stays unpaid until you clear
-            with a journal.
+            Paper in hand only — ledger unpaid until cleared with a journal.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="px-6 py-4 space-y-4 overflow-y-auto min-h-0 flex-1">
+        <div className="space-y-4">
           <div className="grid gap-1.5">
             <Label>Agent</Label>
             <VirtualSelect
@@ -215,7 +210,6 @@ export const RecordChequeDialog: React.FC<RecordChequeDialogProps> = ({
               }}
               placeholder="Select agent head"
               searchFields={['name']}
-              container={selectPortalContainer()}
             />
           </div>
 
@@ -228,7 +222,6 @@ export const RecordChequeDialog: React.FC<RecordChequeDialogProps> = ({
                 onChange={(v) => setTourId(Number(v))}
                 placeholder="No tour"
                 searchFields={['name']}
-                container={selectPortalContainer()}
               />
             </div>
           )}
@@ -293,7 +286,7 @@ export const RecordChequeDialog: React.FC<RecordChequeDialogProps> = ({
               <div>
                 <Label>Customer accounts</Label>
                 <p className="text-xs text-muted-foreground">
-                  Code + name. Amounts optional until clearance.
+                  Amounts optional until clearance.
                 </p>
               </div>
               <Button
@@ -323,10 +316,8 @@ export const RecordChequeDialog: React.FC<RecordChequeDialogProps> = ({
                     placeholder="Customer account"
                     searchFields={['name', 'code']}
                     searchPlaceholder="Search name or code…"
-                    renderSelectItem={renderAccountSelectItem}
                     renderTriggerValue={renderAccountTriggerValue}
                     disabled={!chartId}
-                    container={selectPortalContainer()}
                   />
                 </div>
                 <Input
@@ -365,7 +356,7 @@ export const RecordChequeDialog: React.FC<RecordChequeDialogProps> = ({
           </div>
         </div>
 
-        <DialogFooter className="px-6 py-4 border-t shrink-0">
+        <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>

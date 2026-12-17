@@ -3,12 +3,12 @@ import { printStyles } from '../components/printStyles';
 
 export interface ChequeRegisterPrintRow {
   expectedClearanceDate: string;
-  actualClearanceDate: string;
   chequeNumber: string;
   amount: number;
   accountsSummary: string;
   agentName: string;
   status: string;
+  statusDate: string;
   receivedDate: string;
   notes: string;
   bankName: string;
@@ -44,14 +44,13 @@ export const printChequeRegisterIframe = (opts: {
             ? formatDisplayDate(r.expectedClearanceDate)
             : '—'
         }</td>
-        <td>${
-          r.actualClearanceDate ? formatDisplayDate(r.actualClearanceDate) : '—'
-        }</td>
         <td>${r.chequeNumber}</td>
         <td class="num">${r.amount.toLocaleString()}</td>
         <td>${r.accountsSummary || '—'}</td>
         <td>${r.agentName || '—'}</td>
-        <td>${r.status}</td>
+        <td>${r.status}${
+          r.statusDate ? `<br/><span class="muted">${r.statusDate}</span>` : ''
+        }</td>
         <td>${r.receivedDate ? formatDisplayDate(r.receivedDate) : '—'}</td>
         <td>${r.notes || '—'}</td>
         <td>${r.bankName || '—'}</td>
@@ -64,9 +63,10 @@ export const printChequeRegisterIframe = (opts: {
     <style>
       ${printStyles}
       table { width: 100%; border-collapse: collapse; font-size: 11px; }
-      th, td { border: 1px solid #ccc; padding: 4px 6px; text-align: left; }
+      th, td { border: 1px solid #ccc; padding: 4px 6px; text-align: left; vertical-align: top; }
       th { background: #f3f3f3; }
       .num { text-align: right; }
+      .muted { color: #666; font-size: 10px; }
       h1 { font-size: 16px; margin: 0 0 4px; }
       .sub { color: #555; margin-bottom: 12px; font-size: 12px; }
     </style></head><body>
@@ -76,7 +76,6 @@ export const printChequeRegisterIframe = (opts: {
         <thead>
           <tr>
             <th>Expected clear</th>
-            <th>Cleared on</th>
             <th>Cheque #</th>
             <th>Amount</th>
             <th>Accounts</th>

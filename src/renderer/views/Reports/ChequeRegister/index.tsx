@@ -25,15 +25,13 @@ import {
   filterCheques,
   formatAllocationSummary,
   formatChequeNotes,
+  formatStatusDate,
   toLocalDay,
   type ChequeFilterMode,
 } from './allocationSummary';
 import { RecordChequeDialog } from './RecordChequeDialog';
 import { ClearChequeDialog } from './ClearChequeDialog';
-import {
-  PresentBounceDialog,
-  type PresentBounceMode,
-} from './PresentBounceDialog';
+import { BounceChequeDialog } from './BounceChequeDialog';
 import {
   printChequeRegisterIframe,
   type ChequeRegisterPrintRow,
@@ -42,12 +40,12 @@ import {
 interface ChequeRegisterRow {
   id: number;
   expectedClearanceDate: string;
-  actualClearanceDate: string;
   chequeNumber: string;
   amount: number;
   accountsSummary: string;
   agentName: string;
   status: string;
+  statusDate: string;
   receivedDate: string;
   bankName: string;
   notes: string;
@@ -85,8 +83,7 @@ const ChequeRegisterPage = () => {
   );
   const [recordOpen, setRecordOpen] = useState(false);
   const [clearCheque, setClearCheque] = useState<Cheque | null>(null);
-  const [actionCheque, setActionCheque] = useState<Cheque | null>(null);
-  const [actionMode, setActionMode] = useState<PresentBounceMode>('present');
+  const [bounceCheque, setBounceCheque] = useState<Cheque | null>(null);
 
   const chartsById = useMemo(() => {
     const map = new Map<number, Chart>();
@@ -148,12 +145,12 @@ const ChequeRegisterPage = () => {
       filtered.map((c) => ({
         id: c.id!,
         expectedClearanceDate: c.expectedClearanceDate ?? '',
-        actualClearanceDate: c.actualClearanceDate ?? '',
         chequeNumber: c.chequeNumber,
         amount: c.amount,
         accountsSummary: formatAllocationSummary(c.allocations, accountsById),
         agentName: chartsById.get(c.chartId)?.name ?? `#${c.chartId}`,
         status: c.status,
+        statusDate: formatStatusDate(c),
         receivedDate: c.receivedDate,
         bankName: c.bankName ?? '',
         notes: formatChequeNotes(c),
@@ -174,14 +171,6 @@ const ChequeRegisterPage = () => {
             ? formatDisplayDate(row.original.expectedClearanceDate)
             : '—',
       },
-      {
-        accessorKey: 'actualClearanceDate',
-        header: 'Cleared on',
-        cell: ({ row }) =>
-          row.original.actualClearanceDate
-            ? formatDisplayDate(row.original.actualClearanceDate)
-            : '—',
-      },
       { accessorKey: 'chequeNumber', header: 'Cheque #' },
       {
         accessorKey: 'amount',
@@ -198,9 +187,16 @@ const ChequeRegisterPage = () => {
         accessorKey: 'status',
         header: 'Status',
         cell: ({ row }) => (
-          <Badge variant={STATUS_VARIANT[row.original.status] ?? 'secondary'}>
-            {row.original.status}
-          </Badge>
+          <div className="flex flex-col gap-0.5 items-start">
+            <Badge variant={STATUS_VARIANT[row.original.status] ?? 'secondary'}>
+              {row.original.status}
+            </Badge>
+            {row.original.statusDate ? (
+              <span className="text-xs text-muted-foreground">
+                {row.original.statusDate}
+              </span>
+            ) : null}
+          </div>
         ),
       },
       {
@@ -230,21 +226,7 @@ const ChequeRegisterPage = () => {
               <Button
                 size="sm"
                 variant="outline"
-                title="Handed to bank for clearing"
-                onClick={() => {
-                  setActionCheque(cheque);
-                  setActionMode('present');
-                }}
-              >
-                Present to bank
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  setActionCheque(cheque);
-                  setActionMode('bounce');
-                }}
+                onClick={() => setBounceCheque(cheque)}
               >
                 Bounce
               </Button>
@@ -274,24 +256,24 @@ const ChequeRegisterPage = () => {
           header: 'Expected clear',
           format: 'date',
         },
-        { key: 'actualClearanceDate', header: 'Cleared on', format: 'date' },
         { key: 'chequeNumber', header: 'Cheque #' },
         { key: 'amount', header: 'Amount', format: 'number' },
         { key: 'accountsSummary', header: 'Accounts' },
         { key: 'agentName', header: 'Agent' },
         { key: 'status', header: 'Status' },
+        { key: 'statusDate', header: 'Status date' },
         { key: 'receivedDate', header: 'Received', format: 'date' },
         { key: 'notes', header: 'Notes' },
         { key: 'bankName', header: 'Bank' },
       ],
       rows: exportPrintRows.map((r) => ({
         expectedClearanceDate: r.expectedClearanceDate,
-        actualClearanceDate: r.actualClearanceDate,
         chequeNumber: r.chequeNumber,
         amount: r.amount,
         accountsSummary: r.accountsSummary,
         agentName: r.agentName,
         status: r.status,
+        statusDate: r.statusDate,
         receivedDate: r.receivedDate,
         notes: r.notes,
         bankName: r.bankName,
@@ -321,12 +303,12 @@ const ChequeRegisterPage = () => {
       subtitle: `Filter: ${filterMode}`,
       rows: exportPrintRows.map((r) => ({
         expectedClearanceDate: r.expectedClearanceDate,
-        actualClearanceDate: r.actualClearanceDate,
         chequeNumber: r.chequeNumber,
         amount: r.amount,
         accountsSummary: r.accountsSummary,
         agentName: r.agentName,
         status: r.status,
+        statusDate: r.statusDate,
         receivedDate: r.receivedDate,
         notes: r.notes,
         bankName: r.bankName,
@@ -448,13 +430,12 @@ const ChequeRegisterPage = () => {
         accounts={accounts}
         onSaved={load}
       />
-      <PresentBounceDialog
-        open={actionCheque != null}
+      <BounceChequeDialog
+        open={bounceCheque != null}
         onOpenChange={(open) => {
-          if (!open) setActionCheque(null);
+          if (!open) setBounceCheque(null);
         }}
-        cheque={actionCheque}
-        mode={actionMode}
+        cheque={bounceCheque}
         onSaved={load}
       />
     </ReportLayout>

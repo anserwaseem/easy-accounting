@@ -3,6 +3,7 @@ import {
   filterCheques,
   formatAllocationSummary,
   formatChequeNotes,
+  statusDateForCheque,
 } from '../allocationSummary';
 import {
   clearDueReminderStoreForTests,
@@ -11,7 +12,7 @@ import {
 } from '../dueReminderStore';
 
 describe('formatAllocationSummary', () => {
-  it('shows code · name when amount is zero', () => {
+  it('shows Name (code) when amount is zero', () => {
     const accounts = new Map<number, Account>([
       [
         1,
@@ -29,7 +30,7 @@ describe('formatAllocationSummary', () => {
         [{ chequeId: 1, accountId: 1, amount: 0 }],
         accounts,
       ),
-    ).toBe('101 · Ali-T');
+    ).toBe('Ali-T (101)');
   });
 
   it('appends amount when set', () => {
@@ -50,12 +51,12 @@ describe('formatAllocationSummary', () => {
         [{ chequeId: 1, accountId: 1, amount: 40000 }],
         accounts,
       ),
-    ).toBe('101 · Ali-T 40,000');
+    ).toBe('Ali-T (101) 40,000');
   });
 });
 
 describe('formatChequeNotes', () => {
-  it('for bounced/presented prefers latest presentment notes over record notes', () => {
+  it('for bounced prefers latest presentment notes over record notes', () => {
     expect(
       formatChequeNotes({
         chartId: 1,
@@ -78,35 +79,6 @@ describe('formatChequeNotes', () => {
     ).toBe('bounce reason');
   });
 
-  it('uses latest presentment note when bounced has no record notes', () => {
-    expect(
-      formatChequeNotes({
-        chartId: 1,
-        chequeNumber: 'X',
-        amount: 1,
-        receivedDate: '2026-01-01',
-        status: 'bounced',
-        holder: 'business',
-        presentments: [
-          {
-            chequeId: 1,
-            attemptNumber: 1,
-            presentmentDate: '2026-01-02',
-            outcome: 'pending',
-            notes: 'first',
-          },
-          {
-            chequeId: 1,
-            attemptNumber: 2,
-            presentmentDate: '2026-01-05',
-            outcome: 'bounced',
-            notes: 'NSF',
-          },
-        ],
-      }),
-    ).toBe('NSF');
-  });
-
   it('for pending prefers cheque notes', () => {
     expect(
       formatChequeNotes({
@@ -120,6 +92,53 @@ describe('formatChequeNotes', () => {
         presentments: [],
       }),
     ).toBe('from record');
+  });
+});
+
+describe('statusDateForCheque', () => {
+  it('uses expected clear for pending, bounce date for bounced, actual for cleared', () => {
+    expect(
+      statusDateForCheque({
+        chartId: 1,
+        chequeNumber: 'X',
+        amount: 1,
+        receivedDate: '2026-01-01',
+        expectedClearanceDate: '2026-02-01',
+        status: 'pending',
+        holder: 'business',
+      }),
+    ).toBe('2026-02-01');
+
+    expect(
+      statusDateForCheque({
+        chartId: 1,
+        chequeNumber: 'X',
+        amount: 1,
+        receivedDate: '2026-01-01',
+        status: 'bounced',
+        holder: 'business',
+        presentments: [
+          {
+            chequeId: 1,
+            attemptNumber: 1,
+            presentmentDate: '2026-01-20',
+            outcome: 'bounced',
+          },
+        ],
+      }),
+    ).toBe('2026-01-20');
+
+    expect(
+      statusDateForCheque({
+        chartId: 1,
+        chequeNumber: 'X',
+        amount: 1,
+        receivedDate: '2026-01-01',
+        status: 'cleared',
+        holder: 'business',
+        actualClearanceDate: '2026-01-15',
+      }),
+    ).toBe('2026-01-15');
   });
 });
 
