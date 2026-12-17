@@ -26,12 +26,14 @@ import {
   formatAllocationSummary,
   formatChequeNotes,
   formatStatusDate,
+  listBouncePresentments,
   toLocalDay,
   type ChequeFilterMode,
 } from './allocationSummary';
 import { RecordChequeDialog } from './RecordChequeDialog';
 import { ClearChequeDialog } from './ClearChequeDialog';
 import { BounceChequeDialog } from './BounceChequeDialog';
+import { BounceHistoryDialog } from './BounceHistoryDialog';
 import {
   printChequeRegisterIframe,
   type ChequeRegisterPrintRow,
@@ -84,6 +86,7 @@ const ChequeRegisterPage = () => {
   const [recordOpen, setRecordOpen] = useState(false);
   const [clearCheque, setClearCheque] = useState<Cheque | null>(null);
   const [bounceCheque, setBounceCheque] = useState<Cheque | null>(null);
+  const [historyCheque, setHistoryCheque] = useState<Cheque | null>(null);
 
   const chartsById = useMemo(() => {
     const map = new Map<number, Chart>();
@@ -186,18 +189,33 @@ const ChequeRegisterPage = () => {
       {
         accessorKey: 'status',
         header: 'Status',
-        cell: ({ row }) => (
-          <div className="flex flex-col gap-0.5 items-start">
-            <Badge variant={STATUS_VARIANT[row.original.status] ?? 'secondary'}>
-              {row.original.status}
-            </Badge>
-            {row.original.statusDate ? (
-              <span className="text-xs text-muted-foreground">
-                {row.original.statusDate}
-              </span>
-            ) : null}
-          </div>
-        ),
+        cell: ({ row }) => {
+          const { cheque, status, statusDate } = row.original;
+          const bounceCount = listBouncePresentments(cheque).length;
+          return (
+            <div className="flex flex-col gap-0.5 items-start">
+              <Badge variant={STATUS_VARIANT[status] ?? 'secondary'}>
+                {status}
+              </Badge>
+              {statusDate ? (
+                <span className="text-xs text-muted-foreground">
+                  {statusDate}
+                </span>
+              ) : null}
+              {bounceCount > 0 ? (
+                <button
+                  type="button"
+                  className="text-xs text-destructive underline-offset-2 hover:underline"
+                  onClick={() => setHistoryCheque(cheque)}
+                >
+                  {bounceCount === 1
+                    ? '1 bounce · history'
+                    : `${bounceCount} bounces · history`}
+                </button>
+              ) : null}
+            </div>
+          );
+        },
       },
       {
         accessorKey: 'receivedDate',
@@ -437,6 +455,13 @@ const ChequeRegisterPage = () => {
         }}
         cheque={bounceCheque}
         onSaved={load}
+      />
+      <BounceHistoryDialog
+        open={historyCheque != null}
+        onOpenChange={(open) => {
+          if (!open) setHistoryCheque(null);
+        }}
+        cheque={historyCheque}
       />
     </ReportLayout>
   );

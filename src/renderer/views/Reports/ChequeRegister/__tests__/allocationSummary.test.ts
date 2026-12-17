@@ -3,6 +3,7 @@ import {
   filterCheques,
   formatAllocationSummary,
   formatChequeNotes,
+  listBouncePresentments,
   statusDateForCheque,
 } from '../allocationSummary';
 import {
@@ -92,6 +93,44 @@ describe('formatChequeNotes', () => {
         presentments: [],
       }),
     ).toBe('from record');
+  });
+});
+
+describe('listBouncePresentments', () => {
+  it('returns only bounced presentments in order', () => {
+    const cheque: Cheque = {
+      chartId: 1,
+      chequeNumber: 'X',
+      amount: 1,
+      receivedDate: '2026-01-01',
+      status: 'bounced',
+      holder: 'business',
+      presentments: [
+        {
+          chequeId: 1,
+          attemptNumber: 1,
+          presentmentDate: '2026-01-10',
+          outcome: 'pending',
+        },
+        {
+          chequeId: 1,
+          attemptNumber: 2,
+          presentmentDate: '2026-01-12',
+          outcome: 'bounced',
+          notes: 'NSF',
+        },
+        {
+          chequeId: 1,
+          attemptNumber: 3,
+          presentmentDate: '2026-01-20',
+          outcome: 'bounced',
+          notes: 'signature',
+        },
+      ],
+    };
+    expect(
+      listBouncePresentments(cheque).map((p) => p.presentmentDate),
+    ).toEqual(['2026-01-12', '2026-01-20']);
   });
 });
 

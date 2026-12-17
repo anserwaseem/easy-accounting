@@ -1,8 +1,17 @@
-import type { Account, Cheque, ChequeAllocation } from '@/types';
+import type {
+  Account,
+  Cheque,
+  ChequeAllocation,
+  ChequePresentment,
+} from '@/types';
 import { formatDisplayDate } from '@/lib/displayDate';
 
 const asText = (value: unknown): string =>
   typeof value === 'string' ? value : value == null ? '' : String(value);
+
+/** every bank return for this cheque, oldest first */
+export const listBouncePresentments = (cheque: Cheque): ChequePresentment[] =>
+  (cheque.presentments ?? []).filter((p) => p.outcome === 'bounced');
 
 /** table/export label: Name (code) — matches Sales by Customer etc. */
 export const formatAccountLabel = (
