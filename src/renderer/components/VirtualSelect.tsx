@@ -46,6 +46,8 @@ type VirtualSelectProps<T extends BaseOption> = {
   searchFields?: (keyof T)[];
   searchPlaceholder?: string;
   triggerClassName?: string;
+  /** merges onto the popover panel (e.g. min-width wider than a narrow table cell) */
+  contentClassName?: string;
   /** when provided, options are shown in sections with sticky section headers (e.g. group by itemTypeName) */
   groupBy?: (item: T) => string;
   renderSelectItem?: (item: T) => ReactNode;
@@ -60,6 +62,11 @@ type VirtualSelectProps<T extends BaseOption> = {
   triggerRef?: Ref<HTMLInputElement | HTMLButtonElement | null>;
   /** container element to portal into (defaults to closest dialog/sheet if inside one) */
   container?: HTMLElement | null;
+  /**
+   * when set, replaces the default search filter. empty search string means
+   * "idle open" — callers can hide low-priority options until the user types.
+   */
+  filterRankOptions?: (options: T[], search: string) => T[];
 };
 
 /** next/prev keyboard row; skips section headers so arrows move item-to-item */
@@ -115,12 +122,14 @@ const VirtualSelect = <T extends BaseOption = Account>({
   searchFields = ['name', 'code'] as (keyof T)[],
   searchPlaceholder = 'Search...',
   triggerClassName,
+  contentClassName,
   groupBy,
   renderSelectItem,
   renderTriggerValue,
   autoFocusTrigger = false,
   triggerRef,
   container,
+  filterRankOptions,
 }: VirtualSelectProps<T>) => {
   const [searchInputValue, setSearchInputValue] = useState('');
   const [filteredSearchValue, setFilteredSearchValue] = useState('');
@@ -231,6 +240,9 @@ const VirtualSelect = <T extends BaseOption = Account>({
   );
 
   const filteredOptions = useMemo(() => {
+    if (filterRankOptions) {
+      return filterRankOptions(orderedOptions, filteredSearchValue);
+    }
     if (!filteredSearchValue) return orderedOptions;
     // match word by word, so multi-word queries hit regardless of order or extra spacing.
     // filter preserves clustered order from orderedOptions.
@@ -241,7 +253,7 @@ const VirtualSelect = <T extends BaseOption = Account>({
         searchTerms,
       ),
     );
-  }, [filteredSearchValue, orderedOptions, searchFields]);
+  }, [filterRankOptions, filteredSearchValue, orderedOptions, searchFields]);
 
   const selectedOption = useMemo(
     () =>
@@ -735,11 +747,12 @@ const VirtualSelect = <T extends BaseOption = Account>({
       </PopoverTrigger>
       <PopoverContent
         container={container ?? autoContainer}
-        // The panel matched the trigger's width exactly, so a trigger in a
-        // 420px table cell opened a 420px panel — wider than a phone
-        // screen. It now grows with the trigger but never past the
-        // viewport.
-        className="flex max-h-[min(520px,var(--radix-popper-available-height,100dvh))] w-[min(var(--radix-popover-trigger-width),calc(100vw-2rem))] flex-col overflow-hidden p-0"
+        // default: match trigger width, never past the viewport. callers can
+        // raise min-width via contentClassName (narrow table cells).
+        className={cn(
+          'flex max-h-[min(520px,var(--radix-popper-available-height,100dvh))] w-[min(var(--radix-popover-trigger-width),calc(100vw-2rem))] flex-col overflow-hidden p-0',
+          contentClassName,
+        )}
         align="start"
         // same as VirtualMultiSelect: trap pulls focus off the search field
         trapFocus={false}

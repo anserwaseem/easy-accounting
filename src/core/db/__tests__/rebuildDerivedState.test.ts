@@ -41,7 +41,7 @@ describe('rebuildDerivedState', () => {
     db.prepare(
       `INSERT INTO vendor_stock_movements (
          vendorAccountId, inventoryId, quantityDelta, movementType, date
-       ) VALUES (1, 1, 4, 'purchase', '2024-02-01')`,
+       ) VALUES (1, 1, 4, 'adjustment', '2024-02-01')`,
     ).run();
 
     await rebuildDerivedState(driver);

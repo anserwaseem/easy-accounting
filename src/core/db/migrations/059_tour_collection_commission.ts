@@ -80,25 +80,22 @@ export const migration059 = {
     );
 
     for (const table of CHANGED_TABLES) {
-       
       await driver.exec(
         `DROP TRIGGER IF EXISTS "after_insert_${table}_add_timestamp"`,
       );
-       
+
       await driver.exec(
         `DROP TRIGGER IF EXISTS "after_update_${table}_add_timestamp"`,
       );
-       
+
       await driver.exec(timestampTriggersSql(table));
 
-       
       for (const op of ['insert', 'update', 'delete']) {
-         
         await driver.exec(
           `DROP TRIGGER IF EXISTS "trg_sync_capture_${table}_${op}"`,
         );
       }
-       
+
       await createCaptureTriggers(driver, table);
     }
   },

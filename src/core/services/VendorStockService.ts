@@ -1,4 +1,4 @@
-import { get, groupBy, toNumber } from 'lodash';
+import { get, groupBy, toNumber, uniq } from 'lodash';
 import type {
   ApiResponse,
   CreateVendorIssuePayload,
@@ -16,6 +16,7 @@ import type {
 } from '../../types';
 import { familyHeadId } from '../../lib/inventoryFamily';
 import type { DatabaseDriver } from '../db/driver';
+import { rebuildVendorStockPurchasesFromInvoices } from '../db/rebuildVendorStockPurchases';
 import { logErrors } from '../errorLogger';
 import { cast, raise, uncastBoolean } from '../utils/sqlite';
 
@@ -43,11 +44,17 @@ const SQL = {
   insertMovement: `
       INSERT INTO vendor_stock_movements (
         vendorAccountId, inventoryId, quantityDelta, movementType,
-        referenceType, referenceId, date, notes
+        invoiceId, vendorIssueId, date, notes
       ) VALUES (
         @vendorAccountId, @inventoryId, @quantityDelta, @movementType,
-        @referenceType, @referenceId, @date, @notes
+        @invoiceId, @vendorIssueId, @date, @notes
       )
+    `,
+  getVendorOpeningDate: `
+      SELECT MAX(date) AS openingDate
+      FROM vendor_stock_movements
+      WHERE vendorAccountId = @vendorAccountId
+        AND movementType = 'opening'
     `,
   getOnHand: `
       SELECT
@@ -147,11 +154,11 @@ const SQL = {
     `,
   deleteIssueMovements: `
       DELETE FROM vendor_stock_movements
-      WHERE referenceType = 'vendor_issue' AND referenceId = @issueId
+      WHERE vendorIssueId = @issueId
     `,
   deleteInvoiceMovements: `
       DELETE FROM vendor_stock_movements
-      WHERE referenceType = 'invoice' AND referenceId = @invoiceId
+      WHERE invoiceId = @invoiceId
     `,
   deleteIssue: `
       DELETE FROM vendor_issues WHERE id = @issueId
@@ -242,15 +249,13 @@ const SQL = {
         m.movementType,
         m.quantityDelta,
         m.notes,
-        m.referenceType,
-        m.referenceId,
+        m.invoiceId AS invoiceId,
+        m.vendorIssueId AS vendorIssueId,
         vi.issueNumber AS issueNumber,
         invc.invoiceNumber AS invoiceNumber
       FROM vendor_stock_movements m
-      LEFT JOIN vendor_issues vi
-        ON m.referenceType = 'vendor_issue' AND vi.id = m.referenceId
-      LEFT JOIN invoices invc
-        ON m.referenceType = 'invoice' AND invc.id = m.referenceId
+      LEFT JOIN vendor_issues vi ON vi.id = m.vendorIssueId
+      LEFT JOIN invoices invc ON invc.id = m.invoiceId
       WHERE m.vendorAccountId = @vendorAccountId
         AND datetime(m.date) >= datetime(@startDate)
         AND datetime(m.date) < datetime(@endDate, '+1 day')
@@ -425,6 +430,35 @@ export class VendorStockService {
       return raise(`Inventory item not found: #${inventoryId}`);
     }
     return familyHeadId({ id: row.id, parentId: row.parentId });
+  }
+
+  /**
+   * rebuild every purchase / purchase_return movement from invoices under
+   * current family heads. call after parentId changes — buybacks are stored on
+   * the head at apply time, so remap of the child id alone leaves qty on the
+   * old head. must run inside a db transaction (caller owns it).
+   */
+  async rebuildPurchasesFromInvoices(): Promise<void> {
+    await rebuildVendorStockPurchasesFromInvoices(this.db);
+  }
+
+  /** true if any of these inventory ids has vendor_stock or movement rows */
+  async hasActivityForInventoryIds(inventoryIds: number[]): Promise<boolean> {
+    const ids = uniq(inventoryIds.filter((id) => id > 0));
+    if (ids.length === 0) return false;
+    const placeholders = ids.map(() => '?').join(', ');
+    const stock = await this.db.get<{ c?: number }>(
+      `SELECT 1 AS c FROM vendor_stock
+       WHERE inventoryId IN (${placeholders}) LIMIT 1`,
+      ids,
+    );
+    if (stock?.c) return true;
+    const movement = await this.db.get<{ c?: number }>(
+      `SELECT 1 AS c FROM vendor_stock_movements
+       WHERE inventoryId IN (${placeholders}) LIMIT 1`,
+      ids,
+    );
+    return Boolean(movement?.c);
   }
 
   /**
@@ -606,6 +640,11 @@ export class VendorStockService {
 
       if (!(await this.tracksVendorStock(line.accountId))) continue;
 
+      // opening is the baseline; buybacks on/before that day must not stack on it
+      if (await this.isOnOrBeforeVendorOpening(line.accountId, date)) {
+        continue;
+      }
+
       const headId = await this.resolveFamilyHeadId(line.inventoryId);
       const quantityDelta = sign * line.quantity;
 
@@ -614,8 +653,8 @@ export class VendorStockService {
         inventoryId: headId,
         quantityDelta,
         movementType: direction,
-        referenceType: 'invoice',
-        referenceId: invoiceId,
+        invoiceId,
+        vendorIssueId: null,
         date,
         notes: null,
       });
@@ -722,8 +761,8 @@ export class VendorStockService {
       movementType: VendorStockMovementType;
       quantityDelta: number;
       notes?: string | null;
-      referenceType?: string | null;
-      referenceId?: number | null;
+      invoiceId?: number | null;
+      vendorIssueId?: number | null;
       issueNumber?: number | null;
       invoiceNumber?: number | null;
     }>(SQL.getActivityMovementsInRange, {
@@ -770,8 +809,8 @@ export class VendorStockService {
             movementType: movement.movementType,
             quantityDelta: movement.quantityDelta,
             notes: movement.notes,
-            referenceType: movement.referenceType,
-            referenceId: movement.referenceId,
+            invoiceId: movement.invoiceId,
+            vendorIssueId: movement.vendorIssueId,
             issueNumber: movement.issueNumber,
             invoiceNumber: movement.invoiceNumber,
           }),
@@ -864,6 +903,32 @@ export class VendorStockService {
     return Boolean(uncastBoolean(row?.tracksVendorStock));
   }
 
+  /**
+   * true when this vendor has an opening import and `date` is on/before that day.
+   * opening is the baseline — earlier buybacks must not apply on top of it.
+   */
+  private async isOnOrBeforeVendorOpening(
+    vendorAccountId: number,
+    date: string,
+  ): Promise<boolean> {
+    const row = await this.db.get<{ openingDate?: string | null }>(
+      SQL.getVendorOpeningDate,
+      { vendorAccountId: cast(vendorAccountId) },
+    );
+    const openingDate = row?.openingDate;
+    if (openingDate == null || String(openingDate).trim() === '') {
+      return false;
+    }
+    const cmp = await this.db.get<{ beforeOrOn?: number }>(
+      `SELECT CASE
+         WHEN datetime(@date) <= datetime(@openingDate) THEN 1
+         ELSE 0
+       END AS beforeOrOn`,
+      { date, openingDate },
+    );
+    return Number(cmp?.beforeOrOn) === 1;
+  }
+
   private async assertTracksVendorStock(accountId: number): Promise<void> {
     if (!(await this.tracksVendorStock(accountId))) {
       raise(
@@ -918,8 +983,8 @@ export class VendorStockService {
         inventoryId,
         quantityDelta: quantity,
         movementType: 'issue',
-        referenceType: 'vendor_issue',
-        referenceId: issueId,
+        invoiceId: null,
+        vendorIssueId: issueId,
         date,
         notes: trimmedNotes,
       });
@@ -1006,8 +1071,8 @@ export class VendorStockService {
         inventoryId: cast(params.inventoryId),
         quantityDelta: delta,
         movementType: params.movementType,
-        referenceType: null,
-        referenceId: null,
+        invoiceId: null,
+        vendorIssueId: null,
         date: params.date,
         notes: params.notes,
       });
@@ -1019,8 +1084,8 @@ export class VendorStockService {
     inventoryId: number;
     quantityDelta: number;
     movementType: VendorStockMovementType;
-    referenceType: string | null;
-    referenceId: number | null;
+    invoiceId: number | null;
+    vendorIssueId: number | null;
     date: string;
     notes: string | null;
   }): Promise<void> {
@@ -1037,8 +1102,9 @@ export class VendorStockService {
       inventoryId: cast(params.inventoryId),
       quantityDelta: params.quantityDelta,
       movementType: params.movementType,
-      referenceType: params.referenceType,
-      referenceId: params.referenceId == null ? null : cast(params.referenceId),
+      invoiceId: params.invoiceId == null ? null : cast(params.invoiceId),
+      vendorIssueId:
+        params.vendorIssueId == null ? null : cast(params.vendorIssueId),
       date: params.date,
       notes: params.notes,
     });

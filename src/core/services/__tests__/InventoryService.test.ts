@@ -466,6 +466,46 @@ describe('core InventoryService.bulkUpdatePricesAndListPositions', () => {
     ).rejects.toThrow(/Invalid list #/);
     db.close();
   });
+
+  it('persists parentId and description from bulk patches', async () => {
+    const db = new Database(':memory:');
+    await seedBasicSchema(db);
+    const t1 = seedItemType(db, 'T1');
+    const headId = seedInventoryRow(db, 'HEAD', 10, t1, 0, 1);
+    const childId = seedInventoryRow(db, 'CHILD', 10, t1, 0, 2);
+
+    const { inventory } = createCore(db);
+    const res = await inventory.bulkUpdatePricesAndListPositions([
+      {
+        id: childId,
+        price: 10,
+        listPosition: 2,
+        parentId: headId,
+        description: 'linked variant',
+      },
+    ]);
+    expect(res.updated).toBe(1);
+
+    const rows = await inventory.getInventory();
+    const child = rows.find((r) => r.id === childId);
+    expect(child?.parentId).toBe(headId);
+    expect(child?.description).toBe('linked variant');
+
+    const cleared = await inventory.bulkUpdatePricesAndListPositions([
+      {
+        id: childId,
+        price: 10,
+        listPosition: 2,
+        parentId: null,
+      },
+    ]);
+    expect(cleared.updated).toBe(1);
+    const after = (await inventory.getInventory()).find(
+      (r) => r.id === childId,
+    );
+    expect(after?.parentId).toBeNull();
+    db.close();
+  });
 });
 
 describe('core InventoryService attribute definitions', () => {

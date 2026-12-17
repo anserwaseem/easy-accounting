@@ -30,6 +30,8 @@ import { migration056 } from './056_additional_performance_indexes';
 import { migration057 } from './057_commission_json_fk_uuids';
 import { migration058 } from './058_cheques';
 import { migration059 } from './059_tour_collection_commission';
+import { migration060 } from './060_vendor_stock_typed_refs';
+import { migration061 } from './061_rebuild_vendor_stock_purchases_after_family';
 
 /**
  * Schema after origin/main's frozen `001.js`–`028.js`.
@@ -41,7 +43,7 @@ import { migration059 } from './059_tour_collection_commission';
  * 2. Web / empty DB: snapshot of `001`–`028`, then this array.
  *
  * Do not add `src/main/migrations/*.js`. Append here, next unused `name`
- * (`057_…`), list it in `CORE_MIGRATION_NAMES`. Both platforms pick it up
+ * (`061_…`), list it in `CORE_MIGRATION_NAMES`. Both platforms pick it up
  * via `bootstrapDatabase`.
  *
  * A new column on a replicated table is not synced until that same
@@ -89,4 +91,6 @@ export const CORE_MIGRATIONS: CoreMigration[] = [
   migration057,
   migration058,
   migration059,
+  migration060,
+  migration061,
 ];

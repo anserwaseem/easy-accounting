@@ -286,8 +286,15 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
     [inventory],
   );
   const familyHeadCandidates = useMemo(
-    () => (inventory ?? []).filter((item) => item.parentId == null),
-    [inventory],
+    () =>
+      (inventory ?? [])
+        .filter((item) => item.parentId == null)
+        .map((item) => ({
+          id: item.id,
+          name: item.name,
+          childCount: familyIndex.childCountByHeadId.get(item.id) ?? 0,
+        })),
+    [familyIndex.childCountByHeadId, inventory],
   );
 
   const bulkEdit = useInventoryBulkEditDraft();
@@ -696,6 +703,12 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
         }`,
         variant: 'success',
       });
+      if (result.vendorStockUpdated) {
+        toast({
+          description: 'Stock at vendor updated for this family',
+          variant: 'default',
+        });
+      }
     } catch (error) {
       toast({
         description: toString(error),
@@ -870,7 +883,7 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
                       inventoryId={row.original.id}
                       parentId={row.original.parentId ?? null}
                       options={[
-                        { id: 0, name: 'None — standalone/head' },
+                        { id: 0, name: 'Stand alone', childCount: 0 },
                         ...familyHeadCandidates.filter(
                           (candidate) => candidate.id !== row.original.id,
                         ),

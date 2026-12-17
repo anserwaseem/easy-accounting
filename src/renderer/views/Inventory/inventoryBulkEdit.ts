@@ -429,12 +429,12 @@ export const buildBulkEditChangeSummary = (
     ) {
       const oldHead =
         original.parentId == null
-          ? 'None'
+          ? 'Stand alone'
           : originalsById.get(original.parentId)?.name ??
             `Item #${original.parentId}`;
       const newHead =
         patch.parentId == null
-          ? 'None'
+          ? 'Stand alone'
           : originalsById.get(patch.parentId)?.name ??
             `Item #${patch.parentId}`;
       row.familyFrom = oldHead;

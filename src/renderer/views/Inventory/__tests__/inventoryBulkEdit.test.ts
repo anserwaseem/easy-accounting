@@ -134,7 +134,7 @@ describe('inventoryBulkEdit draft dirty + patches', () => {
     const summary = buildBulkEditChangeSummary(originals, built.patches);
     expect(summary.hasFamilyChanges).toBe(true);
     expect(summary.rows[0]).toMatchObject({
-      familyFrom: 'None',
+      familyFrom: 'Stand alone',
       familyTo: 'Family A',
     });
   });

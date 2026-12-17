@@ -1085,38 +1085,49 @@ export class InventoryService {
   /**
    * link orphan / standalone item to a family head (or clear parentId).
    * parent must itself be a head (parentId NULL). item must not already have
-   * children. folds any vendor WIP keyed on this item into the new head.
+   * children. folds any vendor WIP keyed on this item into the new head, then
+   * rebuilds all buybacks under current family heads — purchase movements are
+   * stored on the head at apply time, so re-parenting alone leaves qty stuck
+   * on the old head.
    */
   async setInventoryParentId(
     inventoryId: number,
     parentId: number | null,
-  ): Promise<ApiResponse> {
+  ): Promise<ApiResponse & { vendorStockUpdated?: boolean }> {
     try {
+      let vendorStockUpdated = false;
       await this.db.transaction(async () => {
-        await this.setInventoryParentIdWithoutTransaction(
+        vendorStockUpdated = await this.setInventoryParentIdWithoutTransaction(
           inventoryId,
           parentId,
         );
       });
-      return { success: true };
+      return { success: true, vendorStockUpdated };
     } catch (e) {
       return { success: false, error: String(e) };
     }
   }
 
+  /** @returns whether at-vendor qty was involved for the touched family ids */
   private async setInventoryParentIdWithoutTransaction(
     inventoryId: number,
     parentId: number | null,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const item = await this.db.get<{ id: number; parentId: number | null }>(
       SQL.getInventoryParent,
       [cast(inventoryId)],
     );
     if (!item) return raise('Inventory item not found');
 
+    const relatedIds = [inventoryId, item.parentId ?? 0, parentId ?? 0];
+    const hadVendorStockActivity =
+      await this.vendorStockService.hasActivityForInventoryIds(relatedIds);
+
     if (parentId == null) {
       await this.db.run(SQL.clearInventoryParentId, [cast(inventoryId)]);
-      return;
+      // buybacks already collapsed onto the old head must follow current parents
+      await this.vendorStockService.rebuildPurchasesFromInvoices();
+      return hadVendorStockActivity;
     }
 
     if (parentId === inventoryId) {
@@ -1150,11 +1161,14 @@ export class InventoryService {
       cast(inventoryId),
     ]);
 
-    // fold orphan stock into head so future purchases consume one pool
+    // fold orphan issue/opening rows keyed on this item into the new head
     await this.vendorStockService.remapInventoryToFamilyHead(
       inventoryId,
       parentId,
     );
+    // re-key purchase movements that already sat on the previous head
+    await this.vendorStockService.rebuildPurchasesFromInvoices();
+    return hadVendorStockActivity;
   }
 
   async getOpeningStock(): Promise<InventoryOpeningStock[]> {
@@ -1360,8 +1374,10 @@ export class InventoryService {
   }
 
   /**
-   * updates price + listPosition for known inventory ids in one transaction.
-   * only dirty patches should be sent from the renderer.
+   * updates price + listPosition (+ optional family / descriptions) for known
+   * inventory ids in one transaction. only dirty patches should be sent from
+   * the renderer. family changes go through the same parent rules + buyback
+   * rebuild as setInventoryParentId.
    */
   async bulkUpdatePricesAndListPositions(
     patches: BulkPriceListPositionPatch[],
@@ -1371,6 +1387,7 @@ export class InventoryService {
     }
 
     let updated = 0;
+    let vendorStockUpdated = false;
     await this.db.transaction(async () => {
       for (const patch of patches) {
         if (!Number.isFinite(patch.id) || patch.id <= 0) {
@@ -1421,10 +1438,32 @@ export class InventoryService {
             ]);
           }
         }
+
+        if (patch.description !== undefined) {
+          await this.db.run(SQL.updateInventoryDescription, {
+            id: cast(patch.id),
+            description: patch.description?.trim() || null,
+          });
+        }
+
+        if (patch.descriptionUrdu !== undefined) {
+          await this.db.run(SQL.updateInventoryUrdu, {
+            id: cast(patch.id),
+            descriptionUrdu: patch.descriptionUrdu?.trim() || null,
+          });
+        }
+
+        if (Object.prototype.hasOwnProperty.call(patch, 'parentId')) {
+          const touched = await this.setInventoryParentIdWithoutTransaction(
+            patch.id,
+            patch.parentId ?? null,
+          );
+          if (touched) vendorStockUpdated = true;
+        }
       }
     });
 
-    return { updated };
+    return { updated, vendorStockUpdated };
   }
 
   /**

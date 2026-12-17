@@ -5,7 +5,7 @@
  * came from a newer app. Identity is the full `name` string.
  *
  * `DESKTOP_MIGRATION_NAMES` = frozen `001.js`–`028.js`.
- * `CORE_MIGRATION_NAMES` = `029_…`–`057_…` (next unused `058_…`).
+ * `CORE_MIGRATION_NAMES` = `029_…`–`061_…` (next unused `062_…`).
  * Keep both lists in lockstep with those sources —
  * `knownMigrations.test.ts` fails if they drift.
  *
@@ -77,6 +77,8 @@ export const CORE_MIGRATION_NAMES: readonly string[] = [
   '057_commission_json_fk_uuids',
   '058_cheques',
   '059_tour_collection_commission',
+  '060_vendor_stock_typed_refs',
+  '061_rebuild_vendor_stock_purchases_after_family',
 ];
 
 export function knownMigrationNames(): Set<string> {
@@ -86,6 +88,9 @@ export function knownMigrationNames(): Set<string> {
     // this branch recorded the sale-return migration as 051 before main
     // shipped 051_journal_reversal_link. those databases still import.
     '051_sale_return_documents',
+    // this PR briefly numbered typed vendor-stock refs as 058 before main
+    // shipped 058_cheques; local DBs that already applied it still import.
+    '058_vendor_stock_typed_refs',
   ]);
 }
 

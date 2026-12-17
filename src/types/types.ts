@@ -446,6 +446,8 @@ export interface BulkPriceListPositionPatch {
 
 export interface BulkPriceListPositionResult {
   updated: number;
+  /** true when any family change touched at-vendor stock */
+  vendorStockUpdated?: boolean;
 }
 
 export interface ItemType extends Omit<BaseEntity, 'date'> {
@@ -574,8 +576,10 @@ export interface VendorStockActivityMovement {
   movementType: VendorStockMovementType;
   quantityDelta: number;
   notes?: string | null;
-  referenceType?: string | null;
-  referenceId?: number | null;
+  /** typed FK — purchase / purchase_return (sync-remapped) */
+  invoiceId?: number | null;
+  /** typed FK — issue (sync-remapped) */
+  vendorIssueId?: number | null;
   issueNumber?: number | null;
   invoiceNumber?: number | null;
 }

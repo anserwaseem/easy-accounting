@@ -48,6 +48,7 @@ import { editInventorySchema } from './inventorySchemas';
 import { InventoryForm } from './InventoryForm';
 import { ItemPriceLists } from './ItemPriceLists';
 import { FamilyHeadPicker } from './FamilyHeadPicker';
+import { buildInventoryFamilyIndex } from './inventoryQuery';
 import { changedListPrices, getRowListPrice } from './inventoryBulkEdit';
 
 interface EditInventoryItemProps {
@@ -133,17 +134,26 @@ export const EditInventoryItem: React.FC<EditInventoryItemProps> = ({
     listPosition: row.original.listPosition ?? null,
   };
 
-  const familyHeadOptions = useMemo(() => {
-    const heads = inventoryItems.filter(
-      (item) => item.parentId == null && item.id !== row.original.id,
-    );
-    return [{ id: 0, name: 'None — this is a head' }, ...heads];
-  }, [inventoryItems, row.original.id]);
+  const familyIndex = useMemo(
+    () => buildInventoryFamilyIndex(inventoryItems),
+    [inventoryItems],
+  );
+
+  const familyHeadOptions = useMemo(
+    () =>
+      inventoryItems
+        .filter((item) => item.parentId == null && item.id !== row.original.id)
+        .map((item) => ({
+          id: item.id,
+          name: item.name,
+          childCount: familyIndex.childCountByHeadId.get(item.id) ?? 0,
+        })),
+    [familyIndex.childCountByHeadId, inventoryItems, row.original.id],
+  );
 
   const variantChildCount = useMemo(
-    () =>
-      inventoryItems.filter((item) => item.parentId === row.original.id).length,
-    [inventoryItems, row.original.id],
+    () => familyIndex.childCountByHeadId.get(row.original.id) ?? 0,
+    [familyIndex.childCountByHeadId, row.original.id],
   );
   // heads with variants cannot become children — hide picker, show status only
   const canSetFamilyHead = variantChildCount === 0;
@@ -216,13 +226,13 @@ export const EditInventoryItem: React.FC<EditInventoryItemProps> = ({
       return;
     }
     setNeedsRefetch(true);
-    toast({
-      description:
-        next == null
-          ? 'Cleared family head — item is its own head'
-          : 'Linked to family head (at-vendor qty folded if any)',
-      variant: 'success',
-    });
+    // only nudge when at-vendor ledgers were involved — silent otherwise
+    if (result.vendorStockUpdated) {
+      toast({
+        description: 'Stock at vendor updated for this family',
+        variant: 'default',
+      });
+    }
   };
 
   const onEdit = async (values: UpdateInventoryItem) => {
@@ -472,8 +482,7 @@ export const EditInventoryItem: React.FC<EditInventoryItemProps> = ({
                     align="start"
                     className="max-w-xs text-xs"
                   >
-                    Links this item under a parent family head for catalog
-                    grouping and publishing.
+                    Variants share one stock-at-vendor pool and catalog group.
                   </TooltipContent>
                 </Tooltip>
               </div>
