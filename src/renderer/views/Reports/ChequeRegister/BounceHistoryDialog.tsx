@@ -35,7 +35,7 @@ export const BounceHistoryDialog: React.FC<BounceHistoryDialogProps> = ({
           <DialogDescription>
             {bounces.length === 0
               ? 'No bounce recorded for this cheque.'
-              : `${bounces.length} bounce${bounces.length === 1 ? '' : 's'}`}
+              : 'Each time the bank returned this cheque.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -48,13 +48,11 @@ export const BounceHistoryDialog: React.FC<BounceHistoryDialogProps> = ({
               >
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="text-sm font-medium">
-                    Bounce {idx + 1}
-                    {p.attemptNumber > 0 ? (
-                      <span className="text-muted-foreground font-normal">
-                        {' '}
-                        · attempt {p.attemptNumber}
-                      </span>
-                    ) : null}
+                    {idx === 0
+                      ? '1st bounce'
+                      : idx === 1
+                      ? '2nd bounce'
+                      : `${idx + 1}th bounce`}
                   </span>
                   <span className="text-xs text-muted-foreground tabular-nums">
                     {formatDisplayDate(p.presentmentDate)}

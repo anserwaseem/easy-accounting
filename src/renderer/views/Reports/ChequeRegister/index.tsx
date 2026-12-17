@@ -217,8 +217,8 @@ const ChequeRegisterPage = () => {
                   onClick={() => setHistoryCheque(cheque)}
                 >
                   {bounceCount === 1
-                    ? '1 bounce · history'
-                    : `${bounceCount} bounces · history`}
+                    ? 'View bounce'
+                    : `View ${bounceCount} bounces`}
                 </button>
               ) : null}
             </div>
@@ -235,22 +235,20 @@ const ChequeRegisterPage = () => {
             return <span className="text-muted-foreground">—</span>;
           }
           return (
-            <div className="space-y-1.5 min-w-[12rem] max-w-[20rem]">
+            <div className="space-y-1 min-w-[11rem] max-w-[18rem]">
               {accountLines.map((line) => (
-                <div key={line.accountId} className="leading-tight">
-                  <div className="flex items-baseline justify-between gap-3">
-                    <span className="truncate text-sm">{line.name}</span>
+                <div key={line.accountId} className="leading-snug">
+                  <div className="truncate text-sm">{line.name}</div>
+                  <div className="flex items-baseline gap-2 text-xs text-muted-foreground">
+                    {line.code ? (
+                      <span className="font-mono truncate">{line.code}</span>
+                    ) : null}
                     {line.amount > 0 ? (
-                      <span className="shrink-0 tabular-nums text-sm">
-                        {line.amount.toLocaleString()}
+                      <span className="shrink-0 tabular-nums">
+                        · {line.amount.toLocaleString()}
                       </span>
                     ) : null}
                   </div>
-                  {line.code ? (
-                    <div className="font-mono text-xs text-muted-foreground truncate">
-                      {line.code}
-                    </div>
-                  ) : null}
                 </div>
               ))}
             </div>

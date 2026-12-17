@@ -66,14 +66,21 @@ export const formatAllocationSummary = (
     .join(' · ');
 };
 
-/** bounce notes win when bounced; else cheque notes / latest presentment note */
+/** ignore system presentment tags like "clearance" / "received" */
+const isUserFacingNote = (note: string): boolean => {
+  const n = note.trim().toLowerCase();
+  if (!n) return false;
+  return n !== 'clearance' && n !== 'received';
+};
+
+/** bounce notes win when bounced; else user notes only (not system tags) */
 export const formatChequeNotes = (cheque: Cheque): string => {
   const own = asText(cheque.notes).trim();
   const presentments = cheque.presentments ?? [];
   let latestPresentmentNote = '';
   for (let i = presentments.length - 1; i >= 0; i -= 1) {
     const note = asText(presentments[i]?.notes).trim();
-    if (note) {
+    if (isUserFacingNote(note)) {
       latestPresentmentNote = note;
       break;
     }
@@ -81,7 +88,7 @@ export const formatChequeNotes = (cheque: Cheque): string => {
   if (cheque.status === 'bounced') {
     return latestPresentmentNote || own;
   }
-  return own || latestPresentmentNote;
+  return own;
 };
 
 /** date shown under the status pill */

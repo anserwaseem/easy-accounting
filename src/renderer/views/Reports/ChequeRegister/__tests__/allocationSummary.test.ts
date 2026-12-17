@@ -100,6 +100,29 @@ describe('formatChequeNotes', () => {
       }),
     ).toBe('from record');
   });
+
+  it('ignores system clearance tags on cleared cheques', () => {
+    expect(
+      formatChequeNotes({
+        chartId: 1,
+        chequeNumber: 'X',
+        amount: 1,
+        receivedDate: '2026-01-01',
+        status: 'cleared',
+        holder: 'business',
+        notes: null,
+        presentments: [
+          {
+            chequeId: 1,
+            attemptNumber: 1,
+            presentmentDate: '2026-01-15',
+            outcome: 'cleared',
+            notes: 'clearance',
+          },
+        ],
+      }),
+    ).toBe('');
+  });
 });
 
 describe('listBouncePresentments', () => {
