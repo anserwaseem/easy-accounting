@@ -2,14 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Input } from '@/renderer/shad/ui/input';
 import { Button } from '@/renderer/shad/ui/button';
 import { cn } from '@/renderer/lib/utils';
-
-interface FamilyHeadOption {
-  id: number;
-  name: string;
-}
+import {
+  filterAndRankFamilyHeadOptions,
+  type FamilyHeadOptionRow,
+} from './familyHeadOptions';
 
 interface FamilyHeadPickerProps {
-  options: FamilyHeadOption[];
+  options: FamilyHeadOptionRow[];
   value: number | null;
   onChange: (nextId: number | null) => void;
 }
@@ -18,7 +17,8 @@ interface FamilyHeadPickerProps {
  * inline searchable list — no Popover/Portal.
  * VirtualSelect inside Dialog stays mouse-dead (radix layer clash); this does not.
  * two states: stand alone vs belong to a head. search replaces the status block
- * so it stays on-screen in the dialog.
+ * so it stays on-screen in the dialog. empty search only lists heads that already
+ * have variants; typing unlocks prefix matches among orphans too.
  */
 export const FamilyHeadPicker: React.FC<FamilyHeadPickerProps> = ({
   options,
@@ -32,11 +32,13 @@ export const FamilyHeadPicker: React.FC<FamilyHeadPickerProps> = ({
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return options.slice(0, 80);
-    return options.filter((o) => o.name.toLowerCase().includes(q)).slice(0, 80);
-  }, [options, query]);
+  const filtered = useMemo(
+    () =>
+      filterAndRankFamilyHeadOptions(options, query, {
+        alwaysIncludeIds: value != null ? [value] : [],
+      }),
+    [options, query, value],
+  );
 
   // bring search into the dialog viewport — family section sits below the form
   useEffect(() => {
@@ -74,6 +76,7 @@ export const FamilyHeadPicker: React.FC<FamilyHeadPickerProps> = ({
         <ul className="max-h-40 overflow-y-auto rounded-md border">
           {filtered.map((opt) => {
             const active = (value ?? 0) === opt.id;
+            const variants = opt.childCount ?? 0;
             return (
               <li key={opt.id}>
                 <button
@@ -84,14 +87,21 @@ export const FamilyHeadPicker: React.FC<FamilyHeadPickerProps> = ({
                   )}
                   onClick={() => pickHead(opt.id)}
                 >
-                  {opt.name}
+                  <span>{opt.name}</span>
+                  {variants > 0 ? (
+                    <span className="ml-2 text-xs text-muted-foreground">
+                      {variants} variant{variants === 1 ? '' : 's'}
+                    </span>
+                  ) : null}
                 </button>
               </li>
             );
           })}
           {filtered.length === 0 ? (
             <li className="px-3 py-2 text-sm text-muted-foreground">
-              No match
+              {query.trim()
+                ? 'No match'
+                : 'Type a SKU — only heads with variants are listed until you search'}
             </li>
           ) : null}
         </ul>

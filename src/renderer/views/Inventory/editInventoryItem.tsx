@@ -48,6 +48,7 @@ import { editInventorySchema } from './inventorySchemas';
 import { InventoryForm } from './InventoryForm';
 import { ItemPriceLists } from './ItemPriceLists';
 import { FamilyHeadPicker } from './FamilyHeadPicker';
+import { buildInventoryFamilyIndex } from './inventoryQuery';
 import { changedListPrices, getRowListPrice } from './inventoryBulkEdit';
 
 interface EditInventoryItemProps {
@@ -133,18 +134,26 @@ export const EditInventoryItem: React.FC<EditInventoryItemProps> = ({
     listPosition: row.original.listPosition ?? null,
   };
 
+  const familyIndex = useMemo(
+    () => buildInventoryFamilyIndex(inventoryItems),
+    [inventoryItems],
+  );
+
   const familyHeadOptions = useMemo(
     () =>
-      inventoryItems.filter(
-        (item) => item.parentId == null && item.id !== row.original.id,
-      ),
-    [inventoryItems, row.original.id],
+      inventoryItems
+        .filter((item) => item.parentId == null && item.id !== row.original.id)
+        .map((item) => ({
+          id: item.id,
+          name: item.name,
+          childCount: familyIndex.childCountByHeadId.get(item.id) ?? 0,
+        })),
+    [familyIndex.childCountByHeadId, inventoryItems, row.original.id],
   );
 
   const variantChildCount = useMemo(
-    () =>
-      inventoryItems.filter((item) => item.parentId === row.original.id).length,
-    [inventoryItems, row.original.id],
+    () => familyIndex.childCountByHeadId.get(row.original.id) ?? 0,
+    [familyIndex.childCountByHeadId, row.original.id],
   );
   // heads with variants cannot become children — hide picker, show status only
   const canSetFamilyHead = variantChildCount === 0;
