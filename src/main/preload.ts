@@ -63,6 +63,13 @@ import type {
   AgentCommissionConfig,
   AgentCommissionReport,
   PostCommissionSettlementPayload,
+  TourCollectionBase,
+  TourCollectionCommissionReport,
+  TourCollectionCommissionSettlement,
+  Cheque,
+  ChequeStatus,
+  RecordChequeInput,
+  ClearChequeInput,
 } from '../types';
 import type { AdvancedCapability } from '../core/advancedCapabilities';
 import type { PublishConfig, PublishConfigInput } from './utils/publishConfig';
@@ -78,7 +85,8 @@ import type { SeedOptions, SeedPlan } from './utils/priceSeeding';
 export type Channels =
   | 'backup-operation-status'
   | 'backup-operation-progress'
-  | 'publish-progress';
+  | 'publish-progress'
+  | 'cheque-open-due-register';
 
 console.log('Preload process started');
 
@@ -617,6 +625,35 @@ const electronHandler = {
     ipcRenderer.invoke('agentTour:suggest', chartId) as Promise<
       SuggestedAgentTour[]
     >,
+
+  getCheque: (id: number) =>
+    ipcRenderer.invoke('cheque:get', id) as Promise<Cheque>,
+  listCheques: (filters?: {
+    chartId?: number;
+    tourId?: number;
+    status?: ChequeStatus;
+  }) => ipcRenderer.invoke('cheque:list', filters) as Promise<Cheque[]>,
+  listDueCheques: (asOf?: string) =>
+    ipcRenderer.invoke('cheque:listDue', asOf) as Promise<Cheque[]>,
+  showChequeDueNotification: (count: number) =>
+    ipcRenderer.invoke('cheque:showDueNotification', count) as Promise<void>,
+  recordCheque: (input: RecordChequeInput) =>
+    ipcRenderer.invoke('cheque:record', input) as Promise<number>,
+  clearCheque: (input: ClearChequeInput) =>
+    ipcRenderer.invoke('cheque:clear', input) as Promise<Cheque>,
+  markChequeBounced: (
+    chequeId: number,
+    bouncedOn: string,
+    notes?: string | null,
+  ) =>
+    ipcRenderer.invoke(
+      'cheque:bounce',
+      chequeId,
+      bouncedOn,
+      notes,
+    ) as Promise<number>,
+  listUnresolvedCheques: (filters?: { chartId?: number; tourId?: number }) =>
+    ipcRenderer.invoke('cheque:unresolved', filters) as Promise<Cheque[]>,
   /**
    * Insert an account
    * @param account The account to insert
@@ -1133,6 +1170,49 @@ const electronHandler = {
   commissionUnpostSettlement: (settlementId: number) =>
     ipcRenderer.invoke(
       'commission:unpostSettlement',
+      settlementId,
+    ) as Promise<boolean>,
+
+  commissionGetTourCollectionBase: (
+    chartId: number,
+    startDate: string,
+    endDate: string,
+  ) =>
+    ipcRenderer.invoke(
+      'commission:getTourCollectionBase',
+      chartId,
+      startDate,
+      endDate,
+    ) as Promise<TourCollectionBase>,
+  commissionGetTourCollectionReport: (
+    chartId: number,
+    startDate: string,
+    endDate: string,
+  ) =>
+    ipcRenderer.invoke(
+      'commission:getTourCollectionReport',
+      chartId,
+      startDate,
+      endDate,
+    ) as Promise<TourCollectionCommissionReport>,
+
+  commissionPostTourCollectionSettlement: (params: {
+    chartId: number;
+    startDate: string;
+    endDate: string;
+    postingDate: string;
+    payableAccountId: number;
+    expenseAccountId: number;
+    adjustments?: { id: string; description: string; amount: number }[];
+    ratePercent?: number;
+  }) =>
+    ipcRenderer.invoke(
+      'commission:postTourCollectionSettlement',
+      params,
+    ) as Promise<TourCollectionCommissionSettlement>,
+  commissionUnpostTourCollectionSettlement: (settlementId: number) =>
+    ipcRenderer.invoke(
+      'commission:unpostTourCollectionSettlement',
       settlementId,
     ) as Promise<boolean>,
 

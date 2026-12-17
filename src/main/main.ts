@@ -9,7 +9,14 @@
 import dotenv from 'dotenv';
 import path from 'path';
 import nodeCrypto from 'crypto';
-import { app, BrowserWindow, dialog, shell, ipcMain } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  shell,
+  ipcMain,
+  Notification as ElectronNotification,
+} from 'electron';
 import log from 'electron-log';
 import installer, { REACT_DEVELOPER_TOOLS } from 'electron-extension-installer';
 import { isNil, size } from 'lodash';
@@ -49,6 +56,9 @@ import type {
   InvoiceType,
   AgentCommissionConfig,
   PostCommissionSettlementPayload,
+  RecordChequeInput,
+  ClearChequeInput,
+  ChequeStatus,
 } from '../types';
 import { parseAttributeKeyList } from './utils/catalog';
 import MenuBuilder from './menu';
@@ -333,6 +343,7 @@ app
       vendorStockService,
       commissionService,
       settingsService,
+      chequeService,
     } = createCoreServices();
     const printService = new PrintService();
     const publishService = new PublishService();
@@ -1227,6 +1238,55 @@ app
       agentTourService.suggestAgentTours(chartId),
     );
 
+    ipcMain.handle('cheque:get', (_, id: number) =>
+      chequeService.getCheque(id),
+    );
+    ipcMain.handle(
+      'cheque:list',
+      (
+        _,
+        filters?: {
+          chartId?: number;
+          tourId?: number;
+          status?: ChequeStatus;
+        },
+      ) => chequeService.listCheques(filters),
+    );
+    ipcMain.handle('cheque:listDue', (_, asOf?: string) =>
+      chequeService.listDueCheques(asOf),
+    );
+    ipcMain.handle('cheque:showDueNotification', (_, count: number) => {
+      if (!count || count < 1) return;
+      try {
+        const note = new ElectronNotification({
+          title: 'Cheques due',
+          body: `${count} cheque(s) due or overdue`,
+          silent: false,
+        });
+        note.on('click', () => {
+          if (mainWindow) {
+            if (mainWindow.isMinimized()) mainWindow.restore();
+            mainWindow.focus();
+            mainWindow.webContents.send('cheque-open-due-register');
+          }
+        });
+        note.show();
+      } catch (err) {
+        log.warn('cheque due notification failed', err);
+      }
+    });
+    ipcMain.handle('cheque:record', (_, input: RecordChequeInput) =>
+      chequeService.recordReceivedCheque(input),
+    );
+    ipcMain.handle('cheque:clear', (_, input: ClearChequeInput) =>
+      chequeService.clearCheque(input),
+    );
+    ipcMain.handle(
+      'cheque:bounce',
+      (_, chequeId: number, bouncedOn: string, notes?: string | null) =>
+        chequeService.markBounced(chequeId, bouncedOn, notes),
+    );
+
     ipcMain.handle(
       'report:getLedgerRange',
       async (
@@ -1426,6 +1486,53 @@ app
         );
         return commissionService.unpostCommissionSettlement(settlementId);
       },
+    );
+
+    ipcMain.handle(
+      'commission:getTourCollectionBase',
+      async (_, chartId: number, startDate: string, endDate: string) =>
+        commissionService.getTourCollectionBase(chartId, startDate, endDate),
+    );
+
+    ipcMain.handle(
+      'commission:postTourCollectionSettlement',
+      async (
+        _,
+        params: {
+          chartId: number;
+          startDate: string;
+          endDate: string;
+          postingDate: string;
+          payableAccountId: number;
+          expenseAccountId: number;
+          adjustments?: { id: string; description: string; amount: number }[];
+          ratePercent?: number;
+        },
+      ) => commissionService.postTourCollectionCommissionSettlement(params),
+    );
+
+    ipcMain.handle(
+      'commission:unpostTourCollectionSettlement',
+      async (_, settlementId: number) =>
+        commissionService.unpostTourCollectionCommissionSettlement(
+          settlementId,
+        ),
+    );
+
+    ipcMain.handle(
+      'commission:getTourCollectionReport',
+      async (_, chartId: number, startDate: string, endDate: string) =>
+        commissionService.getTourCollectionCommissionReport(
+          chartId,
+          startDate,
+          endDate,
+        ),
+    );
+
+    ipcMain.handle(
+      'cheque:unresolved',
+      async (_, filters?: { chartId?: number; tourId?: number }) =>
+        chequeService.getUnresolvedCheques(filters),
     );
 
     ipcMain.handle('dev:setCpuThrottle', async (_, rate: number) => {

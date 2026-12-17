@@ -38,6 +38,10 @@ import type {
   AgentTour,
   AgentTourInput,
   SuggestedAgentTour,
+  Cheque,
+  ChequeStatus,
+  RecordChequeInput,
+  ClearChequeInput,
   AccountCollectionRole,
   CollectionSource,
   UpdateJournalFields,
@@ -320,6 +324,31 @@ export interface AppApi {
   deleteAgentTour: (id: number) => Promise<boolean>;
   /** proposals from past bulk receipt journals; nothing is saved */
   suggestAgentTours: (chartId: number) => Promise<SuggestedAgentTour[]>;
+
+  // ---------------------------------------------------------------------
+  // Cheques
+  // ---------------------------------------------------------------------
+
+  getCheque: (id: number) => Promise<Cheque>;
+  listCheques: (filters?: {
+    chartId?: number;
+    tourId?: number;
+    status?: ChequeStatus;
+  }) => Promise<Cheque[]>;
+  listDueCheques: (asOf?: string) => Promise<Cheque[]>;
+  recordCheque: (input: RecordChequeInput) => Promise<number>;
+  clearCheque: (input: ClearChequeInput) => Promise<Cheque>;
+  markChequeBounced: (
+    chequeId: number,
+    bouncedOn: string,
+    notes?: string | null,
+  ) => Promise<number>;
+  listUnresolvedCheques: (filters?: {
+    chartId?: number;
+    tourId?: number;
+  }) => Promise<Cheque[]>;
+  /** @platform electron — web uses the browser Notification API instead */
+  showChequeDueNotification?: (count: number) => Promise<void>;
 
   // ---------------------------------------------------------------------
   // Journal

@@ -740,3 +740,9 @@ END;
 -- migration-added column so it does not exist in this baseline schema.
 CREATE INDEX IF NOT EXISTS idx_inventory_prices_inventoryId ON inventory_prices(inventoryId);
 CREATE INDEX IF NOT EXISTS idx_inventory_prices_priceListId ON inventory_prices(priceListId);
+
+-- cheque register (received cheques, allocations, bounce history) is created
+-- by "058_cheques migration" (src/core/db/migrations), not here:
+-- CREATE TABLE IF NOT EXISTS "cheques" ( ... );
+-- CREATE TABLE IF NOT EXISTS "cheque_allocations" ( ... );
+-- CREATE TABLE IF NOT EXISTS "cheque_bounces" ( ... );

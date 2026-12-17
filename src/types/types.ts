@@ -857,6 +857,7 @@ export interface AgentCommissionConfig {
   expenseAccountId?: number | null;
   rates: AgentCommissionTypeRate[];
   overrides: AgentCommissionSkuOverride[];
+  tourCollectionRate?: number;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -988,4 +989,123 @@ export interface PostCommissionSettlementPayload {
   payableAccountId: number;
   expenseAccountId: number;
   adjustments: CommissionAdjustment[];
+}
+
+// ==========================================
+// Cheque lifecycle (migration 058)
+// ==========================================
+
+export type ChequeStatus = 'pending' | 'cleared' | 'bounced';
+
+export interface ChequeAllocation {
+  id?: number;
+  chequeId: number;
+  accountId: number;
+  /** 0 means amount TBD — set before posting a clearance journal */
+  amount: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface ChequeBounce {
+  id?: number;
+  chequeId: number;
+  bouncedOn: string;
+  notes?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface Cheque {
+  id?: number;
+  chartId: number;
+  tourId?: number | null;
+  chequeNumber: string;
+  bankName?: string | null;
+  branchName?: string | null;
+  amount: number;
+  receivedDate: string;
+  expectedClearanceDate?: string | null;
+  status: ChequeStatus;
+  clearedJournalId?: number | null;
+  actualClearanceDate?: string | null;
+  notes?: string | null;
+  allocations?: ChequeAllocation[];
+  bounces?: ChequeBounce[];
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface RecordChequeInput {
+  chartId: number;
+  tourId?: number | null;
+  chequeNumber: string;
+  bankName?: string | null;
+  branchName?: string | null;
+  amount: number;
+  receivedDate: string;
+  expectedClearanceDate?: string | null;
+  /** optional account tags; per-row amount may be 0/omitted until clearance */
+  allocations?: Array<{ accountId: number; amount?: number | null }>;
+  notes?: string | null;
+}
+
+export interface ClearChequeInput {
+  chequeId: number;
+  actualClearanceDate: string;
+  /** when true, posts Dr bank / Cr allocations — requires bankAccountId + full amounts */
+  postJournal?: boolean;
+  bankAccountId?: number | null;
+  /** replace stored allocations before clear (optional amounts unless postJournal) */
+  allocations?: Array<{ accountId: number; amount?: number | null }>;
+}
+
+// ==========================================
+// Tour collection commission base (migration 057 cheques + journals)
+// ==========================================
+export interface TourCollectionBase {
+  chartId: number;
+  startDate: string;
+  endDate: string;
+  cashBankTotal: number;
+  chequesTotal: number;
+  clearedChequesTotal: number;
+  pendingChequesTotal: number;
+  totalBase: number;
+  clearedBase: number;
+  pendingBase: number;
+  chequeCount: number;
+}
+
+// ==========================================
+// Tour collection commission settlement (migration 058)
+// ==========================================
+export interface TourCollectionCommissionSettlement {
+  id?: number;
+  chartId: number;
+  startDate: string;
+  endDate: string;
+  journalId?: number | null;
+  grossCommission: number;
+  tourCollectionRatePercent: number;
+  totalBase: number;
+  clearedBase: number;
+  pendingBase: number;
+  adjustmentsJson?: string;
+  adjustments?: CommissionAdjustment[];
+  netCommission: number;
+  snapshotJson?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+// ==========================================
+// Tour collection commission report (migration 058)
+// ==========================================
+export interface TourCollectionCommissionReport extends TourCollectionBase {
+  ratePercent: number;
+  grossCommission: number;
+  adjustments?: CommissionAdjustment[];
+  netCommission: number;
+  settlement?: TourCollectionCommissionSettlement | null;
 }

@@ -23,7 +23,10 @@ interface ReportColumn<T = Record<string, unknown>> {
 
 export interface ReportExportPayload<T = Record<string, unknown>> {
   title: string;
+  /** optional second line under the title (avoid for a date — use titleDate) */
   subtitle?: string;
+  /** written beside the title on the same row in a smaller non-bold face */
+  titleDate?: string;
   sheetName: string;
   columns: ReportColumn<T>[];
   rows: T[];
@@ -87,11 +90,13 @@ function formatCellValue(
 function buildSheetRows<T extends Record<string, unknown>>(
   payload: ReportExportPayload<T>,
 ): (string | number)[][] {
-  const { title, subtitle, columns, rows, footerRow } = payload;
+  const { title, subtitle, titleDate, columns, rows, footerRow } = payload;
   const headers = columns.map((c) => c.header);
   const aoa: (string | number)[][] = [];
 
-  if (title) aoa.push([title]);
+  if (title) {
+    aoa.push(titleDate ? [title, titleDate] : [title]);
+  }
   if (subtitle) aoa.push([subtitle]);
   aoa.push(headers);
 
@@ -123,6 +128,16 @@ function buildWorksheet<T extends Record<string, unknown>>(
 ) {
   const aoa = buildSheetRows(payload);
   ws.addRows(aoa);
+
+  if (payload.title && payload.titleDate) {
+    const titleRow = ws.getRow(1);
+    titleRow.getCell(1).font = { bold: true, size: 14 };
+    titleRow.getCell(2).font = {
+      bold: false,
+      size: 11,
+      color: { argb: 'FF555555' },
+    };
+  }
 
   // data starts after title (optional), subtitle (optional), and header row
   const dataStartRow = (payload.title ? 1 : 0) + (payload.subtitle ? 1 : 0) + 1;

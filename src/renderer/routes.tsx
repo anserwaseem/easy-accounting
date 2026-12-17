@@ -32,6 +32,7 @@ import TrialBalancePage from './views/Reports/TrialBalance';
 import AccountBalancesPage from './views/Reports/AccountBalances';
 import LedgerReportPage from './views/Reports/LedgerReport';
 import BillsAgingPage from './views/Reports/BillsAging';
+import ChequeDueListener from './views/Reports/ChequeRegister/ChequeDueListener';
 
 const BackupToastListener = lazy(
   () => import('./components/BackupToastListener'),
@@ -71,6 +72,7 @@ const CollectionSheetPage = lazy(
 const AgentCommissionReportPage = lazy(
   () => import('./views/Reports/AgentCommission'),
 );
+const ChequeRegisterPage = lazy(() => import('./views/Reports/ChequeRegister'));
 
 const AppRoutes: React.FC = () => {
   const [joinInvite] = useState(() => consumeJoinHashFromWindow());
@@ -139,6 +141,10 @@ const AppRoutes: React.FC = () => {
                       <Route
                         path="collection-sheet"
                         element={<CollectionSheetPage />}
+                      />
+                      <Route
+                        path="cheque-register"
+                        element={<ChequeRegisterPage />}
                       />
                       <Route
                         path="inventory-health"
@@ -286,6 +292,7 @@ const AppRoutes: React.FC = () => {
             </Suspense>
             <Toaster />
             <BackupToastListener />
+            <ChequeDueListener />
           </MemoryRouter>
         </AdvancedCapabilitiesProvider>
       </AuthProvider>
