@@ -175,12 +175,13 @@ const ChequeRegisterPage = () => {
       {
         accessorKey: 'chequeNumber',
         header: 'Cheque',
+        size: 140,
         cell: ({ row }) => (
-          <div className="leading-tight">
-            <div className="font-medium tabular-nums">
+          <div className="min-w-0 overflow-hidden leading-tight">
+            <div className="truncate font-medium tabular-nums">
               #{row.original.chequeNumber}
             </div>
-            <div className="text-xs text-muted-foreground">
+            <div className="truncate text-xs text-muted-foreground">
               {row.original.agentName}
             </div>
           </div>
@@ -189,25 +190,38 @@ const ChequeRegisterPage = () => {
       {
         accessorKey: 'amount',
         header: 'Amount',
+        size: 100,
         cell: ({ row }) => (
-          <span className="tabular-nums font-medium">
+          <span className="tabular-nums font-medium whitespace-nowrap">
             {row.original.amount.toLocaleString()}
           </span>
         ),
       },
       {
-        accessorKey: 'status',
+        // keep accessor for default sort; date shown under Status instead of a Due column
+        accessorKey: 'expectedClearanceDate',
         header: 'Status',
+        size: 130,
         cell: ({ row }) => {
           const { cheque, status, statusDate, bounceCount } = row.original;
+          const dateLabel =
+            status === 'pending' || status === 'presented'
+              ? statusDate
+                ? `due ${statusDate}`
+                : ''
+              : status === 'cleared'
+              ? statusDate
+                ? `on ${statusDate}`
+                : ''
+              : statusDate;
           return (
-            <div className="flex flex-col gap-0.5 items-start min-w-[7rem]">
+            <div className="flex min-w-0 flex-col gap-0.5 items-start overflow-hidden">
               <Badge variant={STATUS_VARIANT[status] ?? 'secondary'}>
                 {status}
               </Badge>
-              {statusDate ? (
-                <span className="text-xs text-muted-foreground">
-                  {statusDate}
+              {dateLabel ? (
+                <span className="text-xs text-muted-foreground whitespace-nowrap">
+                  {dateLabel}
                 </span>
               ) : null}
               {bounceCount > 0 ? (
@@ -229,23 +243,35 @@ const ChequeRegisterPage = () => {
         id: 'accounts',
         accessorKey: 'accountsSummary',
         header: 'Accounts',
+        size: 260,
         cell: ({ row }) => {
           const { accountLines } = row.original;
           if (!accountLines.length) {
             return <span className="text-muted-foreground">—</span>;
           }
           return (
-            <div className="space-y-1 min-w-[11rem] max-w-[18rem]">
+            <div className="min-w-0 space-y-1 overflow-hidden">
               {accountLines.map((line) => (
-                <div key={line.accountId} className="leading-snug">
+                <div
+                  key={line.accountId}
+                  className="min-w-0 leading-snug"
+                  title={
+                    line.amount > 0
+                      ? `${line.name} (${
+                          line.code || '—'
+                        }) · ${line.amount.toLocaleString()}`
+                      : `${line.name}${line.code ? ` (${line.code})` : ''}`
+                  }
+                >
                   <div className="truncate text-sm">{line.name}</div>
-                  <div className="flex items-baseline gap-2 text-xs text-muted-foreground">
+                  <div className="truncate text-xs text-muted-foreground">
                     {line.code ? (
-                      <span className="font-mono truncate">{line.code}</span>
+                      <span className="font-mono">{line.code}</span>
                     ) : null}
                     {line.amount > 0 ? (
-                      <span className="shrink-0 tabular-nums">
-                        · {line.amount.toLocaleString()}
+                      <span className="tabular-nums">
+                        {line.code ? ' · ' : ''}
+                        {line.amount.toLocaleString()}
                       </span>
                     ) : null}
                   </div>
@@ -256,30 +282,25 @@ const ChequeRegisterPage = () => {
         },
       },
       {
-        accessorKey: 'expectedClearanceDate',
-        header: 'Due',
-        cell: ({ row }) =>
-          row.original.expectedClearanceDate
-            ? formatDisplayDate(row.original.expectedClearanceDate)
-            : '—',
-      },
-      {
         accessorKey: 'receivedDate',
         header: 'Received',
+        size: 110,
         cell: ({ row }) =>
-          row.original.receivedDate
-            ? formatDisplayDate(row.original.receivedDate)
-            : '—',
+          row.original.receivedDate ? (
+            <span className="whitespace-nowrap">
+              {formatDisplayDate(row.original.receivedDate)}
+            </span>
+          ) : (
+            '—'
+          ),
       },
       {
         accessorKey: 'notes',
         header: 'Notes',
+        size: 140,
         cell: ({ row }) =>
           row.original.notes ? (
-            <span
-              className="block max-w-[10rem] truncate text-sm"
-              title={row.original.notes}
-            >
+            <span className="block truncate text-sm" title={row.original.notes}>
               {row.original.notes}
             </span>
           ) : (
@@ -289,6 +310,7 @@ const ChequeRegisterPage = () => {
       {
         id: 'actions',
         header: 'Actions',
+        size: 150,
         enableSorting: false,
         cell: ({ row }) => {
           const { cheque } = row.original;
