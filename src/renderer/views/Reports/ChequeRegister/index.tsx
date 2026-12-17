@@ -503,11 +503,6 @@ const ChequeRegisterPage = () => {
       header={
         <ReportHeader
           title="Cheque Register"
-          badge={
-            <span className="text-sm text-muted-foreground font-normal">
-              Pending paper does not pay the customer until cleared with journal
-            </span>
-          }
           filters={
             <Select
               value={filterMode}
@@ -551,7 +546,7 @@ const ChequeRegisterPage = () => {
         />
       }
     >
-      <div className="flex-1 min-h-0 p-4">
+      <div className="flex-1 min-h-0">
         {rows.length === 0 && !loading ? (
           <p className="text-sm text-muted-foreground py-8 text-center">
             {emptyMessage}
