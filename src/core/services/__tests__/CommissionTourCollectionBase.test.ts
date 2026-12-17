@@ -137,6 +137,7 @@ describe('CommissionService.getTourCollectionBase', () => {
       chequeId: clearedId,
       bankAccountId: bankId,
       actualClearanceDate: '2026-01-20',
+      postJournal: true,
     });
 
     const base = await commission.getTourCollectionBase(

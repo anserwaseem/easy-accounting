@@ -114,19 +114,62 @@ describe('ChequeService', () => {
     expect(c.chequeNumber).toBe('CHQ-1');
   });
 
-  it('rejects allocation that does not sum to amount', async () => {
+  it('allows partial or missing allocation amounts on record', async () => {
+    const id = await fx.cheque.recordReceivedCheque({
+      chartId: fx.agentHeadId,
+      chequeNumber: 'CHQ-2',
+      amount: 100,
+      receivedDate: '2026-01-01',
+      expectedClearanceDate: '2026-01-15',
+      allocations: [{ accountId: fx.shopId, amount: 90 }],
+    });
+    const c = await fx.cheque.getCheque(id);
+    expect(c.allocations?.[0].amount).toBe(90);
+
+    const id2 = await fx.cheque.recordReceivedCheque({
+      chartId: fx.agentHeadId,
+      chequeNumber: 'CHQ-2b',
+      amount: 50,
+      receivedDate: '2026-01-01',
+      allocations: [{ accountId: fx.shopId }],
+    });
+    expect((await fx.cheque.getCheque(id2)).allocations?.[0].amount).toBe(0);
+  });
+
+  it('rejects allocation amounts that exceed the cheque', async () => {
     await expect(
       fx.cheque.recordReceivedCheque({
         chartId: fx.agentHeadId,
-        chequeNumber: 'CHQ-2',
+        chequeNumber: 'CHQ-2x',
         amount: 100,
         receivedDate: '2026-01-01',
-        allocations: [{ accountId: fx.shopId, amount: 90 }],
+        allocations: [{ accountId: fx.shopId, amount: 120 }],
       }),
-    ).rejects.toThrow('sum to cheque amount');
+    ).rejects.toThrow('exceed cheque amount');
   });
 
-  it('clears a cheque and posts a receipt on the actual clearance date', async () => {
+  it('clears without journal by default', async () => {
+    const id = await fx.cheque.recordReceivedCheque({
+      chartId: fx.agentHeadId,
+      chequeNumber: 'CHQ-3a',
+      amount: 100,
+      receivedDate: '2026-01-01',
+      allocations: [{ accountId: fx.shopId }],
+    });
+    const cleared = await fx.cheque.clearCheque({
+      chequeId: id,
+      actualClearanceDate: '2026-01-15',
+    });
+    expect(cleared.status).toBe('cleared');
+    expect(cleared.actualClearanceDate).toBe('2026-01-15');
+    expect(cleared.clearedJournalId).toBeNull();
+    const journalCount = fx.db
+      .prepare(`SELECT COUNT(*) AS c FROM journal`)
+      .get() as { c: number };
+    expect(journalCount.c).toBe(0);
+  });
+
+  it('clears a cheque and posts a receipt when postJournal is set', async () => {
     const id = await fx.cheque.recordReceivedCheque({
       chartId: fx.agentHeadId,
       chequeNumber: 'CHQ-3',
@@ -138,6 +181,7 @@ describe('ChequeService', () => {
       chequeId: id,
       bankAccountId: fx.bankId,
       actualClearanceDate: '2026-01-15',
+      postJournal: true,
     });
     expect(cleared.status).toBe('cleared');
     expect(cleared.actualClearanceDate).toBe('2026-01-15');
@@ -147,6 +191,7 @@ describe('ChequeService', () => {
         chequeId: id,
         bankAccountId: fx.bankId,
         actualClearanceDate: '2026-01-20',
+        postJournal: true,
       }),
     ).rejects.toThrow('already cleared');
   });
@@ -177,9 +222,29 @@ describe('ChequeService', () => {
       chequeId: id,
       bankAccountId: fx.bankId,
       actualClearanceDate: '2026-01-12',
+      postJournal: true,
     });
     expect(cleared.status).toBe('cleared');
     expect(cleared.actualClearanceDate).toBe('2026-01-12');
+  });
+
+  it('lists due open cheques by expected clearance date', async () => {
+    await fx.cheque.recordReceivedCheque({
+      chartId: fx.agentHeadId,
+      chequeNumber: 'DUE-1',
+      amount: 10,
+      receivedDate: '2026-01-01',
+      expectedClearanceDate: '2026-01-10',
+    });
+    await fx.cheque.recordReceivedCheque({
+      chartId: fx.agentHeadId,
+      chequeNumber: 'FUTURE-1',
+      amount: 10,
+      receivedDate: '2026-01-01',
+      expectedClearanceDate: '2026-02-01',
+    });
+    const due = await fx.cheque.listDueCheques('2026-01-15');
+    expect(due.map((c) => c.chequeNumber)).toEqual(['DUE-1']);
   });
 
   it('transfers custody without clearing and logs an event', async () => {

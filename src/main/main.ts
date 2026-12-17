@@ -9,7 +9,14 @@
 import dotenv from 'dotenv';
 import path from 'path';
 import nodeCrypto from 'crypto';
-import { app, BrowserWindow, dialog, shell, ipcMain } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  shell,
+  ipcMain,
+  Notification as ElectronNotification,
+} from 'electron';
 import log from 'electron-log';
 import installer, { REACT_DEVELOPER_TOOLS } from 'electron-extension-installer';
 import { isNil, size } from 'lodash';
@@ -53,6 +60,8 @@ import type {
   AddPresentmentInput,
   ClearChequeInput,
   TransferCustodyInput,
+  ChequeStatus,
+  ChequeHolder,
 } from '../types';
 import { parseAttributeKeyList } from './utils/catalog';
 import MenuBuilder from './menu';
@@ -1242,11 +1251,34 @@ app
         filters?: {
           chartId?: number;
           tourId?: number;
-          status?: string;
-          holder?: string;
+          status?: ChequeStatus;
+          holder?: ChequeHolder;
         },
-      ) => chequeService.listCheques(filters as any),
+      ) => chequeService.listCheques(filters),
     );
+    ipcMain.handle('cheque:listDue', (_, asOf?: string) =>
+      chequeService.listDueCheques(asOf),
+    );
+    ipcMain.handle('cheque:showDueNotification', (_, count: number) => {
+      if (!count || count < 1) return;
+      try {
+        const note = new ElectronNotification({
+          title: 'Cheques due',
+          body: `${count} cheque(s) due or overdue`,
+          silent: false,
+        });
+        note.on('click', () => {
+          if (mainWindow) {
+            if (mainWindow.isMinimized()) mainWindow.restore();
+            mainWindow.focus();
+            mainWindow.webContents.send('cheque-open-due-register');
+          }
+        });
+        note.show();
+      } catch (err) {
+        log.warn('cheque due notification failed', err);
+      }
+    });
     ipcMain.handle('cheque:record', (_, input: RecordChequeInput) =>
       chequeService.recordReceivedCheque(input),
     );

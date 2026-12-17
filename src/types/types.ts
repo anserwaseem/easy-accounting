@@ -992,7 +992,7 @@ export interface PostCommissionSettlementPayload {
 }
 
 // ==========================================
-// Cheque lifecycle (migration 057)
+// Cheque lifecycle (migration 058)
 // ==========================================
 
 export type ChequeStatus = 'pending' | 'presented' | 'cleared' | 'bounced';
@@ -1003,6 +1003,7 @@ export interface ChequeAllocation {
   id?: number;
   chequeId: number;
   accountId: number;
+  /** 0 means amount TBD — set before posting a clearance journal */
   amount: number;
   createdAt?: string;
   updatedAt?: string;
@@ -1069,7 +1070,8 @@ export interface RecordChequeInput {
   amount: number;
   receivedDate: string;
   expectedClearanceDate?: string | null;
-  allocations: Array<{ accountId: number; amount: number }>;
+  /** optional account tags; per-row amount may be 0/omitted until clearance */
+  allocations?: Array<{ accountId: number; amount?: number | null }>;
   notes?: string | null;
 }
 
@@ -1085,8 +1087,12 @@ export interface AddPresentmentInput {
 
 export interface ClearChequeInput {
   chequeId: number;
-  bankAccountId: number;
   actualClearanceDate: string;
+  /** when true, posts Dr bank / Cr allocations — requires bankAccountId + full amounts */
+  postJournal?: boolean;
+  bankAccountId?: number | null;
+  /** replace stored allocations before clear (optional amounts unless postJournal) */
+  allocations?: Array<{ accountId: number; amount?: number | null }>;
   presentmentId?: number | null;
   commissionSettlementId?: number | null;
   commissionAppliedAmount?: number | null;

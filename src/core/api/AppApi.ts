@@ -38,6 +38,13 @@ import type {
   AgentTour,
   AgentTourInput,
   SuggestedAgentTour,
+  Cheque,
+  ChequeStatus,
+  ChequeHolder,
+  RecordChequeInput,
+  AddPresentmentInput,
+  ClearChequeInput,
+  TransferCustodyInput,
   AccountCollectionRole,
   CollectionSource,
   UpdateJournalFields,
@@ -320,6 +327,39 @@ export interface AppApi {
   deleteAgentTour: (id: number) => Promise<boolean>;
   /** proposals from past bulk receipt journals; nothing is saved */
   suggestAgentTours: (chartId: number) => Promise<SuggestedAgentTour[]>;
+
+  // ---------------------------------------------------------------------
+  // Cheques
+  // ---------------------------------------------------------------------
+
+  getCheque: (id: number) => Promise<Cheque>;
+  listCheques: (filters?: {
+    chartId?: number;
+    tourId?: number;
+    status?: ChequeStatus;
+    holder?: ChequeHolder;
+  }) => Promise<Cheque[]>;
+  listDueCheques: (asOf?: string) => Promise<Cheque[]>;
+  recordCheque: (input: RecordChequeInput) => Promise<number>;
+  addChequePresentment: (input: AddPresentmentInput) => Promise<number>;
+  clearCheque: (input: ClearChequeInput) => Promise<Cheque>;
+  markChequeBounced: (
+    chequeId: number,
+    presentmentDate: string,
+    notes?: string | null,
+  ) => Promise<number>;
+  transferChequeCustody: (input: TransferCustodyInput) => Promise<void>;
+  listUnresolvedCheques: (filters?: {
+    chartId?: number;
+    tourId?: number;
+  }) => Promise<Cheque[]>;
+  applyChequeToCommission: (
+    chequeId: number,
+    settlementId: number,
+    amount: number,
+  ) => Promise<void>;
+  /** @platform electron — web uses the browser Notification API instead */
+  showChequeDueNotification?: (count: number) => Promise<void>;
 
   // ---------------------------------------------------------------------
   // Journal

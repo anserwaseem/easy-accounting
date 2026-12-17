@@ -68,6 +68,7 @@ import type {
   TourCollectionCommissionSettlement,
   Cheque,
   ChequeStatus,
+  ChequeHolder,
   RecordChequeInput,
   AddPresentmentInput,
   ClearChequeInput,
@@ -87,7 +88,8 @@ import type { SeedOptions, SeedPlan } from './utils/priceSeeding';
 export type Channels =
   | 'backup-operation-status'
   | 'backup-operation-progress'
-  | 'publish-progress';
+  | 'publish-progress'
+  | 'cheque-open-due-register';
 
 console.log('Preload process started');
 
@@ -633,8 +635,12 @@ const electronHandler = {
     chartId?: number;
     tourId?: number;
     status?: ChequeStatus;
-    holder?: string;
+    holder?: ChequeHolder;
   }) => ipcRenderer.invoke('cheque:list', filters) as Promise<Cheque[]>,
+  listDueCheques: (asOf?: string) =>
+    ipcRenderer.invoke('cheque:listDue', asOf) as Promise<Cheque[]>,
+  showChequeDueNotification: (count: number) =>
+    ipcRenderer.invoke('cheque:showDueNotification', count) as Promise<void>,
   recordCheque: (input: RecordChequeInput) =>
     ipcRenderer.invoke('cheque:record', input) as Promise<number>,
   addChequePresentment: (input: AddPresentmentInput) =>

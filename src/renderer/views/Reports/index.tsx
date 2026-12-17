@@ -90,6 +90,14 @@ const accountingReports: ReportOption[] = [
     icon: <ClipboardList className="h-6 w-6" />,
   },
   {
+    title: 'Cheque Register',
+    description:
+      'Track customer cheques by expected clearance. Clear with or without posting a receipt journal.',
+    help: 'Register of paper in hand. Recording a cheque does not credit the customer. Optional journal on clear moves the ledger.',
+    path: '/reports/cheque-register',
+    icon: <ClipboardList className="h-6 w-6" />,
+  },
+  {
     title: 'Agent Commissions',
     description:
       'Commission statement and settlement posting by agent head and date range.',

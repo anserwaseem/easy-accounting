@@ -89,6 +89,7 @@ import { LedgerService } from '@core/services/LedgerService';
 import { PricingService } from '@core/services/PricingService';
 import { InventoryService } from '@core/services/InventoryService';
 import { JournalService } from '@core/services/JournalService';
+import { ChequeService } from '@core/services/ChequeService';
 import { StatementService } from '@core/services/StatementService';
 import { InvoiceService } from '@core/services/InvoiceService';
 import { SettingsService } from '@core/services/SettingsService';
@@ -514,6 +515,11 @@ async function main(): Promise<void> {
     db: driver,
     journalService,
   });
+  const chequeService = new ChequeService({
+    db: driver,
+    session,
+    journalService,
+  });
 
   // One-time, per-device migration of the publish feature's eleven
   // non-secret connection fields out of web_kv into the settings table
@@ -825,6 +831,47 @@ async function main(): Promise<void> {
     deleteAgentTour: (id) => agentTourService.deleteAgentTour(id as number),
     suggestAgentTours: (chartId) =>
       agentTourService.suggestAgentTours(chartId as number),
+
+    // -- Cheques ---------------------------------------------------------
+    getCheque: (id) => chequeService.getCheque(id as number),
+    listCheques: (filters) =>
+      chequeService.listCheques(
+        filters as Parameters<ChequeService['listCheques']>[0],
+      ),
+    listDueCheques: (asOf) =>
+      chequeService.listDueCheques(asOf as string | undefined),
+    recordCheque: (input) =>
+      chequeService.recordReceivedCheque(
+        input as Parameters<ChequeService['recordReceivedCheque']>[0],
+      ),
+    addChequePresentment: (input) =>
+      chequeService.addPresentment(
+        input as Parameters<ChequeService['addPresentment']>[0],
+      ),
+    clearCheque: (input) =>
+      chequeService.clearCheque(
+        input as Parameters<ChequeService['clearCheque']>[0],
+      ),
+    markChequeBounced: (chequeId, presentmentDate, notes) =>
+      chequeService.markBounced(
+        chequeId as number,
+        presentmentDate as string,
+        notes as string | null | undefined,
+      ),
+    transferChequeCustody: (input) =>
+      chequeService.transferCustody(
+        input as Parameters<ChequeService['transferCustody']>[0],
+      ),
+    listUnresolvedCheques: (filters) =>
+      chequeService.getUnresolvedCheques(
+        filters as Parameters<ChequeService['getUnresolvedCheques']>[0],
+      ),
+    applyChequeToCommission: (chequeId, settlementId, amount) =>
+      chequeService.applyToCommission(
+        chequeId as number,
+        settlementId as number,
+        amount as number,
+      ),
 
     // -- Journal ---------------------------------------------------------
     getNextJournalId: () => journalService.getNextJournalId(),
