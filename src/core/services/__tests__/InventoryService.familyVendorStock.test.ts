@@ -90,6 +90,7 @@ describe('InventoryService family change rebuilds vendor buybacks', () => {
 
     const linked = await inventory.setInventoryParentId(102, 101);
     expect(linked.success).toBe(true);
+    expect(linked.vendorStockUpdated).toBe(true);
 
     const bare = db
       .prepare(

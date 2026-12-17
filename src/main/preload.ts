@@ -191,7 +191,7 @@ const electronHandler = {
       'inventory:setParentId',
       inventoryId,
       parentId,
-    ) as Promise<ApiResponse>,
+    ) as Promise<ApiResponse & { vendorStockUpdated?: boolean }>,
 
   bulkUpdateInventoryPricesAndListPositions: (
     patches: BulkPriceListPositionPatch[],

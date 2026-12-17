@@ -1,4 +1,4 @@
-import { get, groupBy, toNumber } from 'lodash';
+import { get, groupBy, toNumber, uniq } from 'lodash';
 import type {
   ApiResponse,
   CreateVendorIssuePayload,
@@ -440,6 +440,25 @@ export class VendorStockService {
    */
   async rebuildPurchasesFromInvoices(): Promise<void> {
     await rebuildVendorStockPurchasesFromInvoices(this.db);
+  }
+
+  /** true if any of these inventory ids has vendor_stock or movement rows */
+  async hasActivityForInventoryIds(inventoryIds: number[]): Promise<boolean> {
+    const ids = uniq(inventoryIds.filter((id) => id > 0));
+    if (ids.length === 0) return false;
+    const placeholders = ids.map(() => '?').join(', ');
+    const stock = await this.db.get<{ c?: number }>(
+      `SELECT 1 AS c FROM vendor_stock
+       WHERE inventoryId IN (${placeholders}) LIMIT 1`,
+      ids,
+    );
+    if (stock?.c) return true;
+    const movement = await this.db.get<{ c?: number }>(
+      `SELECT 1 AS c FROM vendor_stock_movements
+       WHERE inventoryId IN (${placeholders}) LIMIT 1`,
+      ids,
+    );
+    return Boolean(movement?.c);
   }
 
   /**

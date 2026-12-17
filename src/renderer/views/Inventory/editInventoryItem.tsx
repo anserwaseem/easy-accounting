@@ -216,13 +216,16 @@ export const EditInventoryItem: React.FC<EditInventoryItemProps> = ({
       return;
     }
     setNeedsRefetch(true);
-    toast({
-      description:
-        next == null
-          ? 'Cleared family head — item is its own head'
-          : 'Linked to family head (at-vendor qty folded if any)',
-      variant: 'success',
-    });
+    // only nudge when at-vendor ledgers were involved — silent otherwise
+    if (result.vendorStockUpdated) {
+      toast({
+        description:
+          next == null
+            ? 'Family cleared — at-vendor buybacks re-keyed to current heads'
+            : 'Family updated — at-vendor buybacks re-keyed to the new head',
+        variant: 'default',
+      });
+    }
   };
 
   const onEdit = async (values: UpdateInventoryItem) => {

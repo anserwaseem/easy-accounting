@@ -1093,35 +1093,41 @@ export class InventoryService {
   async setInventoryParentId(
     inventoryId: number,
     parentId: number | null,
-  ): Promise<ApiResponse> {
+  ): Promise<ApiResponse & { vendorStockUpdated?: boolean }> {
     try {
+      let vendorStockUpdated = false;
       await this.db.transaction(async () => {
-        await this.setInventoryParentIdWithoutTransaction(
+        vendorStockUpdated = await this.setInventoryParentIdWithoutTransaction(
           inventoryId,
           parentId,
         );
       });
-      return { success: true };
+      return { success: true, vendorStockUpdated };
     } catch (e) {
       return { success: false, error: String(e) };
     }
   }
 
+  /** @returns whether at-vendor qty was involved for the touched family ids */
   private async setInventoryParentIdWithoutTransaction(
     inventoryId: number,
     parentId: number | null,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const item = await this.db.get<{ id: number; parentId: number | null }>(
       SQL.getInventoryParent,
       [cast(inventoryId)],
     );
     if (!item) return raise('Inventory item not found');
 
+    const relatedIds = [inventoryId, item.parentId ?? 0, parentId ?? 0];
+    const hadVendorStockActivity =
+      await this.vendorStockService.hasActivityForInventoryIds(relatedIds);
+
     if (parentId == null) {
       await this.db.run(SQL.clearInventoryParentId, [cast(inventoryId)]);
       // buybacks already collapsed onto the old head must follow current parents
       await this.vendorStockService.rebuildPurchasesFromInvoices();
-      return;
+      return hadVendorStockActivity;
     }
 
     if (parentId === inventoryId) {
@@ -1162,6 +1168,7 @@ export class InventoryService {
     );
     // re-key purchase movements that already sat on the previous head
     await this.vendorStockService.rebuildPurchasesFromInvoices();
+    return hadVendorStockActivity;
   }
 
   async getOpeningStock(): Promise<InventoryOpeningStock[]> {

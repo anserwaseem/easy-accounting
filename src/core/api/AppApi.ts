@@ -605,7 +605,7 @@ export interface AppApi {
   setInventoryParentId: (
     inventoryId: number,
     parentId: number | null,
-  ) => Promise<ApiResponse>;
+  ) => Promise<ApiResponse & { vendorStockUpdated?: boolean }>;
   bulkUpdateInventoryPricesAndListPositions: (
     patches: BulkPriceListPositionPatch[],
   ) => Promise<BulkPriceListPositionResult>;
