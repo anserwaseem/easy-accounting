@@ -14,9 +14,11 @@ import {
 } from '@/renderer/shad/ui/select';
 import { ReportLayout } from '@/renderer/components/ReportLayout';
 import { ReportHeader } from '@/renderer/components/ReportHeader';
+import { ReportColumnsMenu } from '@/renderer/components/ReportColumnsMenu';
 import { DataTable, type ColumnDef } from '@/renderer/shad/ui/dataTable';
 import { Badge } from '@/renderer/shad/ui/badge';
 import { toast } from '@/renderer/shad/ui/use-toast';
+import { useReportColumnVisibility } from '@/renderer/hooks/useReportColumnVisibility';
 import {
   exportReportToExcel,
   type ReportExportPayload,
@@ -211,7 +213,27 @@ const ChequeRegisterPage = () => {
 
   const exportPrintRows = gridViewRows ?? rows;
 
-  const columns: ColumnDef<ChequeRegisterRow>[] = useMemo(
+  const chequeRegisterColumnSpecs = useMemo(
+    () => [
+      { id: 'chequeNumber', label: 'Cheque' },
+      { id: 'amount', label: 'Amount' },
+      { id: 'expectedClearanceDate', label: 'Status' },
+      { id: 'accounts', label: 'Accounts' },
+      { id: 'receivedDate', label: 'Received' },
+      { id: 'notes', label: 'Notes' },
+    ],
+    [],
+  );
+  const chequeRegisterColumnIds = useMemo(
+    () => chequeRegisterColumnSpecs.map((column) => column.id),
+    [chequeRegisterColumnSpecs],
+  );
+  const columnVisibility = useReportColumnVisibility(
+    'cheque-register',
+    chequeRegisterColumnIds,
+  );
+
+  const allColumns: ColumnDef<ChequeRegisterRow>[] = useMemo(
     () => [
       {
         accessorKey: 'chequeNumber',
@@ -413,29 +435,86 @@ const ChequeRegisterPage = () => {
     [navigate],
   );
 
+  const columns = useMemo(
+    () =>
+      allColumns.filter((column) => {
+        const id = String(
+          (column as { accessorKey?: string; id?: string }).accessorKey ??
+            (column as { id?: string }).id ??
+            '',
+        );
+        // actions stay on screen even when other columns are hidden
+        if (id === 'actions') return true;
+        return columnVisibility.isIncluded(id);
+      }),
+    [allColumns, columnVisibility],
+  );
+
+  const exportAsOf = format(new Date(), 'dd MMM yyyy');
+
   const handleExcel = async () => {
+    const exportColumnDefs: Array<{
+      visibilityId: string;
+      key: keyof ChequeRegisterPrintRow;
+      header: string;
+      format?: 'string' | 'number' | 'date';
+    }> = [
+      { visibilityId: 'chequeNumber', key: 'chequeNumber', header: 'Cheque #' },
+      { visibilityId: 'chequeNumber', key: 'agentName', header: 'Agent' },
+      { visibilityId: 'chequeNumber', key: 'tourName', header: 'Tour' },
+      { visibilityId: 'chequeNumber', key: 'bankLabel', header: 'Bank' },
+      {
+        visibilityId: 'amount',
+        key: 'amount',
+        header: 'Amount',
+        format: 'number',
+      },
+      {
+        visibilityId: 'expectedClearanceDate',
+        key: 'status',
+        header: 'Status',
+      },
+      {
+        visibilityId: 'expectedClearanceDate',
+        key: 'statusDate',
+        header: 'Status date',
+      },
+      {
+        visibilityId: 'expectedClearanceDate',
+        key: 'expectedClearanceDate',
+        header: 'Due',
+        format: 'date',
+      },
+      {
+        visibilityId: 'expectedClearanceDate',
+        key: 'journalPosted',
+        header: 'Journal posted',
+      },
+      {
+        visibilityId: 'accounts',
+        key: 'accountsSummary',
+        header: 'Accounts',
+      },
+      {
+        visibilityId: 'receivedDate',
+        key: 'receivedDate',
+        header: 'Received',
+        format: 'date',
+      },
+      { visibilityId: 'notes', key: 'notes', header: 'Notes' },
+    ];
+    const visibleExportCols = exportColumnDefs.filter((c) =>
+      columnVisibility.isIncluded(c.visibilityId),
+    );
     const payload: ReportExportPayload<ChequeRegisterPrintRow> = {
       title: 'Cheque Register',
-      subtitle: `Filter: ${filterMode} · ${format(new Date(), 'dd MMM yyyy')}`,
+      titleDate: exportAsOf,
       sheetName: 'Cheques',
-      columns: [
-        { key: 'chequeNumber', header: 'Cheque #' },
-        { key: 'amount', header: 'Amount', format: 'number' },
-        { key: 'status', header: 'Status' },
-        { key: 'statusDate', header: 'Status date' },
-        { key: 'accountsSummary', header: 'Accounts' },
-        { key: 'agentName', header: 'Agent' },
-        { key: 'tourName', header: 'Tour' },
-        {
-          key: 'expectedClearanceDate',
-          header: 'Due',
-          format: 'date',
-        },
-        { key: 'receivedDate', header: 'Received', format: 'date' },
-        { key: 'notes', header: 'Notes' },
-        { key: 'bankLabel', header: 'Bank' },
-        { key: 'journalPosted', header: 'Journal posted' },
-      ],
+      columns: visibleExportCols.map(({ key, header, format: fmt }) => ({
+        key,
+        header,
+        format: fmt,
+      })),
       rows: exportPrintRows.map((r) => ({
         chequeNumber: r.chequeNumber,
         amount: r.amount,
@@ -472,7 +551,8 @@ const ChequeRegisterPage = () => {
   const handlePrint = () => {
     printChequeRegisterIframe({
       title: 'Cheque Register',
-      subtitle: `Filter: ${filterMode}`,
+      dateLabel: exportAsOf,
+      visibleColumnIds: columnVisibility.included,
       rows: exportPrintRows.map((r) => ({
         expectedClearanceDate: r.expectedClearanceDate,
         chequeNumber: r.chequeNumber,
@@ -545,6 +625,12 @@ const ChequeRegisterPage = () => {
               >
                 <Printer className="h-4 w-4" />
               </Button>
+              <ReportColumnsMenu
+                columns={chequeRegisterColumnSpecs}
+                included={columnVisibility.included}
+                onToggle={columnVisibility.toggle}
+                onToggleAll={columnVisibility.toggleAll}
+              />
               <Button size="sm" onClick={() => setRecordOpen(true)}>
                 <Plus className="h-4 w-4 mr-1" />
                 Record cheque
