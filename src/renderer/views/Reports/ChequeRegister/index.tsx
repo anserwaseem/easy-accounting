@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { format } from 'date-fns';
+import { uniq } from 'lodash';
 import { Download, Plus, Printer, RefreshCw } from 'lucide-react';
-import type { Account, Chart, Cheque } from '@/types';
+import type { Account, AgentTour, Chart, Cheque } from '@/types';
 import { Button } from '@/renderer/shad/ui/button';
 import {
   Select,
@@ -27,7 +28,7 @@ import {
   formatAllocationSummary,
   formatChequeNotes,
   formatStatusDate,
-  listBouncePresentments,
+  listChequeBounces,
   toLocalDay,
   type AllocationDisplayLine,
   type ChequeFilterMode,
@@ -49,26 +50,40 @@ interface ChequeRegisterRow {
   accountsSummary: string;
   accountLines: AllocationDisplayLine[];
   agentName: string;
+  tourName: string;
+  bankLabel: string;
   status: string;
   statusDate: string;
   receivedDate: string;
   bankName: string;
+  branchName: string;
   notes: string;
   bounceCount: number;
+  clearedJournalId: number | null;
   cheque: Cheque;
 }
+
+const formatBankLabel = (
+  bankName?: string | null,
+  branchName?: string | null,
+): string => {
+  const bank = (bankName ?? '').trim();
+  const branch = (branchName ?? '').trim();
+  if (bank && branch) return `${bank} · ${branch}`;
+  return bank || branch;
+};
 
 const STATUS_VARIANT: Record<
   string,
   'default' | 'secondary' | 'destructive' | 'outline' | 'amber'
 > = {
   pending: 'amber',
-  presented: 'secondary',
   bounced: 'destructive',
   cleared: 'outline',
 };
 
 const ChequeRegisterPage = () => {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialFilter =
     searchParams.get('filter') === 'due'
@@ -83,6 +98,7 @@ const ChequeRegisterPage = () => {
   const [cheques, setCheques] = useState<Cheque[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [charts, setCharts] = useState<Chart[]>([]);
+  const [tours, setTours] = useState<AgentTour[]>([]);
   const [loading, setLoading] = useState(false);
   const [gridViewRows, setGridViewRows] = useState<ChequeRegisterRow[] | null>(
     null,
@@ -108,6 +124,14 @@ const ChequeRegisterPage = () => {
     return map;
   }, [accounts]);
 
+  const toursById = useMemo(() => {
+    const map = new Map<number, AgentTour>();
+    tours.forEach((t) => {
+      if (t.id != null) map.set(t.id, t);
+    });
+    return map;
+  }, [tours]);
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -116,9 +140,17 @@ const ChequeRegisterPage = () => {
         window.electron.getAccounts() as Promise<Account[]>,
         window.electron.getCharts() as Promise<Chart[]>,
       ]);
-      setCheques(chequeRows ?? []);
+      const nextCheques = chequeRows ?? [];
+      const chartIds = uniq(
+        nextCheques.map((c) => c.chartId).filter((id) => id > 0),
+      );
+      const tourLists = await Promise.all(
+        chartIds.map((chartId) => window.electron.getAgentTours(chartId)),
+      );
+      setCheques(nextCheques);
       setAccounts(accountRows ?? []);
       setCharts(chartRows ?? []);
+      setTours(tourLists.flat());
     } catch (err) {
       toast({
         title: 'Failed to load cheques',
@@ -149,23 +181,32 @@ const ChequeRegisterPage = () => {
 
   const rows: ChequeRegisterRow[] = useMemo(
     () =>
-      filtered.map((c) => ({
-        id: c.id!,
-        expectedClearanceDate: c.expectedClearanceDate ?? '',
-        chequeNumber: c.chequeNumber,
-        amount: c.amount,
-        accountsSummary: formatAllocationSummary(c.allocations, accountsById),
-        accountLines: allocationDisplayLines(c.allocations, accountsById),
-        agentName: chartsById.get(c.chartId)?.name ?? `#${c.chartId}`,
-        status: c.status,
-        statusDate: formatStatusDate(c),
-        receivedDate: c.receivedDate,
-        bankName: c.bankName ?? '',
-        notes: formatChequeNotes(c),
-        bounceCount: listBouncePresentments(c).length,
-        cheque: c,
-      })),
-    [filtered, accountsById, chartsById],
+      filtered.map((c) => {
+        const tourName =
+          c.tourId != null ? toursById.get(c.tourId)?.name ?? '' : '';
+        const bankLabel = formatBankLabel(c.bankName, c.branchName);
+        return {
+          id: c.id!,
+          expectedClearanceDate: c.expectedClearanceDate ?? '',
+          chequeNumber: c.chequeNumber,
+          amount: c.amount,
+          accountsSummary: formatAllocationSummary(c.allocations, accountsById),
+          accountLines: allocationDisplayLines(c.allocations, accountsById),
+          agentName: chartsById.get(c.chartId)?.name ?? `#${c.chartId}`,
+          tourName,
+          bankLabel,
+          status: c.status,
+          statusDate: formatStatusDate(c),
+          receivedDate: c.receivedDate,
+          bankName: c.bankName ?? '',
+          branchName: c.branchName ?? '',
+          notes: formatChequeNotes(c),
+          bounceCount: listChequeBounces(c).length,
+          clearedJournalId: c.clearedJournalId ?? null,
+          cheque: c,
+        };
+      }),
+    [filtered, accountsById, chartsById, toursById],
   );
 
   const exportPrintRows = gridViewRows ?? rows;
@@ -175,17 +216,34 @@ const ChequeRegisterPage = () => {
       {
         accessorKey: 'chequeNumber',
         header: 'Cheque',
-        size: 140,
-        cell: ({ row }) => (
-          <div className="min-w-0 overflow-hidden leading-tight">
-            <div className="truncate font-medium tabular-nums">
-              #{row.original.chequeNumber}
+        size: 180,
+        cell: ({ row }) => {
+          const { chequeNumber, agentName, tourName, bankLabel } = row.original;
+          const agentLabel = tourName
+            ? `${agentName} (${tourName})`
+            : agentName;
+          return (
+            <div className="min-w-0 overflow-hidden leading-tight">
+              <div className="truncate font-medium tabular-nums">
+                #{chequeNumber}
+              </div>
+              <div
+                className="truncate text-xs text-muted-foreground"
+                title={agentLabel}
+              >
+                {agentLabel}
+              </div>
+              {bankLabel ? (
+                <div
+                  className="truncate text-xs text-muted-foreground"
+                  title={bankLabel}
+                >
+                  {bankLabel}
+                </div>
+              ) : null}
             </div>
-            <div className="truncate text-xs text-muted-foreground">
-              {row.original.agentName}
-            </div>
-          </div>
-        ),
+          );
+        },
       },
       {
         accessorKey: 'amount',
@@ -205,7 +263,7 @@ const ChequeRegisterPage = () => {
         cell: ({ row }) => {
           const { cheque, status, statusDate, bounceCount } = row.original;
           const dateLabel =
-            status === 'pending' || status === 'presented'
+            status === 'pending'
               ? statusDate
                 ? `due ${statusDate}`
                 : ''
@@ -310,12 +368,26 @@ const ChequeRegisterPage = () => {
       {
         id: 'actions',
         header: 'Actions',
-        size: 150,
+        size: 160,
         enableSorting: false,
         cell: ({ row }) => {
-          const { cheque } = row.original;
+          const { cheque, clearedJournalId } = row.original;
           if (cheque.status === 'cleared') {
-            return <span className="text-muted-foreground text-xs">—</span>;
+            // local journal id is device-specific under sync — label stays generic
+            if (clearedJournalId != null) {
+              return (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => navigate(`/journals/${clearedJournalId}`)}
+                >
+                  View journal
+                </Button>
+              );
+            }
+            return (
+              <span className="text-muted-foreground text-xs">No journal</span>
+            );
           }
           return (
             <div className="flex gap-1 flex-wrap">
@@ -338,7 +410,7 @@ const ChequeRegisterPage = () => {
         },
       },
     ],
-    [],
+    [navigate],
   );
 
   const handleExcel = async () => {
@@ -353,6 +425,7 @@ const ChequeRegisterPage = () => {
         { key: 'statusDate', header: 'Status date' },
         { key: 'accountsSummary', header: 'Accounts' },
         { key: 'agentName', header: 'Agent' },
+        { key: 'tourName', header: 'Tour' },
         {
           key: 'expectedClearanceDate',
           header: 'Due',
@@ -360,7 +433,8 @@ const ChequeRegisterPage = () => {
         },
         { key: 'receivedDate', header: 'Received', format: 'date' },
         { key: 'notes', header: 'Notes' },
-        { key: 'bankName', header: 'Bank' },
+        { key: 'bankLabel', header: 'Bank' },
+        { key: 'journalPosted', header: 'Journal posted' },
       ],
       rows: exportPrintRows.map((r) => ({
         chequeNumber: r.chequeNumber,
@@ -369,10 +443,12 @@ const ChequeRegisterPage = () => {
         statusDate: r.statusDate,
         accountsSummary: r.accountsSummary,
         agentName: r.agentName,
+        tourName: r.tourName,
         expectedClearanceDate: r.expectedClearanceDate,
         receivedDate: r.receivedDate,
         notes: r.notes,
-        bankName: r.bankName,
+        bankLabel: r.bankLabel,
+        journalPosted: r.clearedJournalId != null ? 'yes' : '',
       })),
       suggestedFileName: `cheque-register_${filterMode}_${format(
         new Date(),
@@ -403,11 +479,13 @@ const ChequeRegisterPage = () => {
         amount: r.amount,
         accountsSummary: r.accountsSummary,
         agentName: r.agentName,
+        tourName: r.tourName,
         status: r.status,
         statusDate: r.statusDate,
         receivedDate: r.receivedDate,
         notes: r.notes,
-        bankName: r.bankName,
+        bankLabel: r.bankLabel,
+        journalPosted: r.clearedJournalId != null ? 'yes' : '',
       })),
     });
   };
@@ -498,6 +576,8 @@ const ChequeRegisterPage = () => {
               'chequeNumber',
               'accountsSummary',
               'agentName',
+              'tourName',
+              'bankLabel',
               'status',
               'notes',
             ]}

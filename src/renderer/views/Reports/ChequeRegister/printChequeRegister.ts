@@ -7,11 +7,14 @@ export interface ChequeRegisterPrintRow {
   amount: number;
   accountsSummary: string;
   agentName: string;
+  tourName: string;
   status: string;
   statusDate: string;
   receivedDate: string;
   notes: string;
-  bankName: string;
+  bankLabel: string;
+  /** export-only: local journal ids are not stable across synced devices */
+  journalPosted: string;
 }
 
 const accountsHtml = (summary: string): string => {
@@ -44,16 +47,24 @@ export const printChequeRegisterIframe = (opts: {
   }
 
   const bodyRows = rows
-    .map(
-      (r) => `
+    .map((r) => {
+      const agentLabel = r.tourName
+        ? `${r.agentName} (${r.tourName})`
+        : r.agentName || '—';
+      return `
       <tr>
         <td>
           <div><strong>#${r.chequeNumber}</strong></div>
-          <div class="muted">${r.agentName || '—'}</div>
+          <div class="muted">${agentLabel}</div>
+          ${r.bankLabel ? `<div class="muted">${r.bankLabel}</div>` : ''}
         </td>
         <td class="num">${r.amount.toLocaleString()}</td>
         <td>${r.status}${
           r.statusDate ? `<br/><span class="muted">${r.statusDate}</span>` : ''
+        }${
+          r.journalPosted
+            ? `<br/><span class="muted">journal posted</span>`
+            : ''
         }</td>
         <td>${accountsHtml(r.accountsSummary)}</td>
         <td>${
@@ -63,9 +74,8 @@ export const printChequeRegisterIframe = (opts: {
         }</td>
         <td>${r.receivedDate ? formatDisplayDate(r.receivedDate) : '—'}</td>
         <td>${r.notes || '—'}</td>
-        <td>${r.bankName || '—'}</td>
-      </tr>`,
-    )
+      </tr>`;
+    })
     .join('');
 
   doc.open();
@@ -92,7 +102,6 @@ export const printChequeRegisterIframe = (opts: {
             <th>Due</th>
             <th>Received</th>
             <th>Notes</th>
-            <th>Bank</th>
           </tr>
         </thead>
         <tbody>${bodyRows}</tbody>
