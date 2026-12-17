@@ -45,8 +45,8 @@ const InventoryBulkFamilyCellComponent: React.FC<
       options={options}
       value={value}
       onChange={handleChange}
-      placeholder="No family"
-      searchPlaceholder="Search family heads..."
+      placeholder="Stand alone"
+      searchPlaceholder="Belong to…"
       triggerClassName="h-8"
     />
   );

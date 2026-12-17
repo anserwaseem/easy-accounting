@@ -446,6 +446,8 @@ export interface BulkPriceListPositionPatch {
 
 export interface BulkPriceListPositionResult {
   updated: number;
+  /** true when any family change touched at-vendor stock */
+  vendorStockUpdated?: boolean;
 }
 
 export interface ItemType extends Omit<BaseEntity, 'date'> {

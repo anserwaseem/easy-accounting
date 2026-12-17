@@ -473,8 +473,7 @@ export const EditInventoryItem: React.FC<EditInventoryItemProps> = ({
                     align="start"
                     className="max-w-xs text-xs"
                   >
-                    Links this item under a parent family head for catalog
-                    grouping, publishing, and vendor-stock rollup.
+                    Variants share one stock-at-vendor pool and catalog group.
                   </TooltipContent>
                 </Tooltip>
               </div>

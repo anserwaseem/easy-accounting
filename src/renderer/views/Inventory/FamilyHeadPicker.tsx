@@ -17,8 +17,8 @@ interface FamilyHeadPickerProps {
 /**
  * inline searchable list — no Popover/Portal.
  * VirtualSelect inside Dialog stays mouse-dead (radix layer clash); this does not.
- * two states: this item is a head, or it sits under a head. search replaces the
- * status block (does not stack under it) so it stays on-screen in the dialog.
+ * two states: stand alone vs belong to a head. search replaces the status block
+ * so it stays on-screen in the dialog.
  */
 export const FamilyHeadPicker: React.FC<FamilyHeadPickerProps> = ({
   options,
@@ -51,7 +51,7 @@ export const FamilyHeadPicker: React.FC<FamilyHeadPickerProps> = ({
   };
 
   const pickHead = (id: number) => {
-    // id 0 is a legacy "None" sentinel some callers still inject
+    // id 0 is a legacy "None" / stand-alone sentinel some callers still inject
     onChange(id === 0 ? null : id);
     closePicker();
   };
@@ -61,7 +61,7 @@ export const FamilyHeadPicker: React.FC<FamilyHeadPickerProps> = ({
       <div ref={rootRef} className="space-y-2">
         <p className="text-xs text-muted-foreground">
           {isHead
-            ? 'Choose a family head to link under'
+            ? 'Belong to which family head?'
             : `Changing from ${selected?.name ?? 'current head'}`}
         </p>
         <Input
@@ -112,10 +112,10 @@ export const FamilyHeadPicker: React.FC<FamilyHeadPickerProps> = ({
     return (
       <div ref={rootRef} className="space-y-1.5">
         <p className="rounded-md border bg-muted/40 px-3 py-1.5 text-sm font-medium">
-          This item is a family head
+          Stand alone
         </p>
         <p className="text-xs text-muted-foreground">
-          Variants and vendor stock for this family roll up here.
+          Variants share one stock-at-vendor pool and catalog group here.
         </p>
         <Button
           type="button"
@@ -124,7 +124,7 @@ export const FamilyHeadPicker: React.FC<FamilyHeadPickerProps> = ({
           className="h-8"
           onClick={() => setPicking(true)}
         >
-          Link under another head…
+          Belong to…
         </Button>
       </div>
     );
@@ -133,11 +133,10 @@ export const FamilyHeadPicker: React.FC<FamilyHeadPickerProps> = ({
   return (
     <div ref={rootRef} className="space-y-1.5">
       <p className="rounded-md border bg-muted/40 px-3 py-1.5 text-sm font-medium">
-        Under head · {selected?.name ?? value}
+        Belongs to · {selected?.name ?? value}
       </p>
       <p className="text-xs text-muted-foreground">
-        Vendor stock for purchases of this item counts on{' '}
-        {selected?.name ?? 'that head'}.
+        Stock at vendor for this item counts on {selected?.name ?? 'that head'}.
       </p>
       <div className="flex flex-wrap gap-2">
         <Button
@@ -147,7 +146,7 @@ export const FamilyHeadPicker: React.FC<FamilyHeadPickerProps> = ({
           className="h-8"
           onClick={() => setPicking(true)}
         >
-          Change head…
+          Belong to…
         </Button>
         <Button
           type="button"
@@ -159,7 +158,7 @@ export const FamilyHeadPicker: React.FC<FamilyHeadPickerProps> = ({
             onChange(null);
           }}
         >
-          Unlink (become own head)
+          Unlink from {selected?.name ?? 'head'}
         </Button>
       </div>
     </div>
