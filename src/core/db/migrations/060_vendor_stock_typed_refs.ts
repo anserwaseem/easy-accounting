@@ -1,4 +1,3 @@
-import { rebuildVendorStockFromMovements } from '../rebuildDerivedState';
 import { rebuildVendorStockPurchasesFromInvoices } from '../rebuildVendorStockPurchases';
 import type { DatabaseDriver } from '../driver';
 import {
@@ -227,10 +226,10 @@ export const migration060 = {
     const cols = await allColumnInfo(driver, TABLE);
     const colNames = new Set(cols.map((c) => c.name));
     if (colNames.has('invoiceId') && !colNames.has('referenceId')) {
-      // already reshaped (re-run / partial); still ensure triggers + cache
+      // already reshaped (re-run / partial); still rebuild buybacks + triggers
       await rebuildCaptureTriggers(driver);
       await recreateTimestampTriggers(driver);
-      await rebuildVendorStockFromMovements(driver);
+      await rebuildVendorStockPurchasesFromInvoices(driver);
       return;
     }
 
