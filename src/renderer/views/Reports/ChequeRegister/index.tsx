@@ -504,38 +504,46 @@ const ChequeRegisterPage = () => {
         <ReportHeader
           title="Cheque Register"
           filters={
-            <Select
-              value={filterMode}
-              onValueChange={(v) => setFilterMode(v as ChequeFilterMode)}
-            >
-              <SelectTrigger className="w-[160px]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="due">Due today</SelectItem>
-                <SelectItem value="open">All open</SelectItem>
-                <SelectItem value="all">All</SelectItem>
-              </SelectContent>
-            </Select>
-          }
-          actions={
-            <div className="flex flex-wrap gap-2 items-center print:hidden">
+            <div className="flex flex-wrap items-center gap-1.5 print:hidden">
+              <Select
+                value={filterMode}
+                onValueChange={(v) => setFilterMode(v as ChequeFilterMode)}
+              >
+                <SelectTrigger className="w-[140px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="due">Due today</SelectItem>
+                  <SelectItem value="open">All open</SelectItem>
+                  <SelectItem value="all">All</SelectItem>
+                </SelectContent>
+              </Select>
               <Button
                 variant="outline"
-                size="sm"
+                size="icon"
                 onClick={load}
                 disabled={loading}
+                title="Refresh"
               >
-                <RefreshCw className="h-4 w-4 mr-1" />
-                Refresh
+                <RefreshCw
+                  className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`}
+                />
               </Button>
-              <Button variant="outline" size="sm" onClick={handleExcel}>
-                <Download className="h-4 w-4 mr-1" />
-                Excel
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={handleExcel}
+                title="Export to Excel"
+              >
+                <Download className="h-4 w-4" />
               </Button>
-              <Button variant="outline" size="sm" onClick={handlePrint}>
-                <Printer className="h-4 w-4 mr-1" />
-                Print
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={handlePrint}
+                title="Print"
+              >
+                <Printer className="h-4 w-4" />
               </Button>
               <Button size="sm" onClick={() => setRecordOpen(true)}>
                 <Plus className="h-4 w-4 mr-1" />
