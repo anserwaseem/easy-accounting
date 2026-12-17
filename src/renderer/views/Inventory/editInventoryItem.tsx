@@ -133,12 +133,13 @@ export const EditInventoryItem: React.FC<EditInventoryItemProps> = ({
     listPosition: row.original.listPosition ?? null,
   };
 
-  const familyHeadOptions = useMemo(() => {
-    const heads = inventoryItems.filter(
-      (item) => item.parentId == null && item.id !== row.original.id,
-    );
-    return [{ id: 0, name: 'None — this is a head' }, ...heads];
-  }, [inventoryItems, row.original.id]);
+  const familyHeadOptions = useMemo(
+    () =>
+      inventoryItems.filter(
+        (item) => item.parentId == null && item.id !== row.original.id,
+      ),
+    [inventoryItems, row.original.id],
+  );
 
   const variantChildCount = useMemo(
     () =>
@@ -473,7 +474,7 @@ export const EditInventoryItem: React.FC<EditInventoryItemProps> = ({
                     className="max-w-xs text-xs"
                   >
                     Links this item under a parent family head for catalog
-                    grouping and publishing.
+                    grouping, publishing, and vendor-stock rollup.
                   </TooltipContent>
                 </Tooltip>
               </div>
