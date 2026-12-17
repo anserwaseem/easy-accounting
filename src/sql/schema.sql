@@ -309,8 +309,10 @@ CREATE TABLE IF NOT EXISTS "vendor_stock_movements" ( -- "025 migration"
         'adjustment'
       )
     ),
-    "referenceType" TEXT,
-    "referenceId" INTEGER,
+    "referenceType" TEXT, -- dropped by "058 migration"
+    "referenceId" INTEGER, -- dropped by "058 migration"
+    -- "invoiceId" INTEGER REFERENCES "invoices"("id"), -- "058 migration"
+    -- "vendorIssueId" INTEGER REFERENCES "vendor_issues"("id"), -- "058 migration"
     "date" DATETIME NOT NULL,
     "notes" TEXT,
     "createdAt" DATETIME,
