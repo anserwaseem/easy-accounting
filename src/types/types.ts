@@ -1083,11 +1083,17 @@ export interface UpdateChequeInput {
 /** pending allocation overlay for account reports (status=pending only) */
 export interface PendingChequeHeldByAccount {
   accountId: number;
-  /** sum of allocation amounts > 0 */
+  /**
+   * sum of effective held: explicit amount>0, or (when the cheque has no
+   * positive splits) an equal share of the full cheque amount per tag
+   */
   heldAmount: number;
-  /** distinct pending cheques with amount > 0 on this account */
+  /** distinct pending cheques contributing heldAmount > 0 on this account */
   chequeCount: number;
-  /** distinct pending cheques tagged here with amount 0 (TBD) */
+  /**
+   * distinct pending cheques still TBD here (zero tag beside a positive
+   * split on the same cheque — fully-unspecified cheques are imputed, not TBD)
+   */
   unspecifiedCount: number;
 }
 

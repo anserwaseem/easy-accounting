@@ -466,11 +466,12 @@ describe('ChequeService', () => {
       99999,
     ]);
     const byId = new Map(held.map((h) => [h.accountId, h]));
+    // HELD-0 has a single tag with no amount → full 80 imputed
     expect(byId.get(fx.shopId)).toEqual({
       accountId: fx.shopId,
-      heldAmount: 60,
-      chequeCount: 1,
-      unspecifiedCount: 1,
+      heldAmount: 140,
+      chequeCount: 2,
+      unspecifiedCount: 0,
     });
     expect(byId.get(shopB)).toEqual({
       accountId: shopB,
@@ -485,5 +486,73 @@ describe('ChequeService', () => {
       'HELD-0',
       'HELD-1',
     ]);
+  });
+
+  it('shares full cheque amount across multiple unspecified tags', async () => {
+    const shopB = Number(
+      fx.db
+        .prepare(`INSERT INTO account (chartId, name, code) VALUES (?, ?, ?)`)
+        .run(fx.agentHeadId, 'Shop-B', 'Shop-B').lastInsertRowid,
+    );
+
+    await fx.cheque.recordReceivedCheque({
+      chartId: fx.agentHeadId,
+      chequeNumber: 'HELD-SPLIT',
+      amount: 90,
+      receivedDate: '2026-01-01',
+      allocations: [{ accountId: fx.shopId }, { accountId: shopB }],
+    });
+
+    const held = await fx.cheque.getPendingChequeHeldByAccountIds([
+      fx.shopId,
+      shopB,
+    ]);
+    const byId = new Map(held.map((h) => [h.accountId, h]));
+    expect(byId.get(fx.shopId)).toEqual({
+      accountId: fx.shopId,
+      heldAmount: 45,
+      chequeCount: 1,
+      unspecifiedCount: 0,
+    });
+    expect(byId.get(shopB)).toEqual({
+      accountId: shopB,
+      heldAmount: 45,
+      chequeCount: 1,
+      unspecifiedCount: 0,
+    });
+  });
+
+  it('keeps zero tags TBD when the cheque already has a positive split', async () => {
+    const shopB = Number(
+      fx.db
+        .prepare(`INSERT INTO account (chartId, name, code) VALUES (?, ?, ?)`)
+        .run(fx.agentHeadId, 'Shop-C', 'Shop-C').lastInsertRowid,
+    );
+
+    await fx.cheque.recordReceivedCheque({
+      chartId: fx.agentHeadId,
+      chequeNumber: 'HELD-PARTIAL',
+      amount: 100,
+      receivedDate: '2026-01-01',
+      allocations: [{ accountId: fx.shopId, amount: 70 }, { accountId: shopB }],
+    });
+
+    const held = await fx.cheque.getPendingChequeHeldByAccountIds([
+      fx.shopId,
+      shopB,
+    ]);
+    const byId = new Map(held.map((h) => [h.accountId, h]));
+    expect(byId.get(fx.shopId)).toEqual({
+      accountId: fx.shopId,
+      heldAmount: 70,
+      chequeCount: 1,
+      unspecifiedCount: 0,
+    });
+    expect(byId.get(shopB)).toEqual({
+      accountId: shopB,
+      heldAmount: 0,
+      chequeCount: 0,
+      unspecifiedCount: 1,
+    });
   });
 });

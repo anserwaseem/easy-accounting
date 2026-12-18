@@ -9,6 +9,41 @@ export const emptyPendingChequeHeld = (
   unspecifiedCount: 0,
 });
 
+/**
+ * effective held for overlayAccountIds on one cheque — mirrors
+ * ChequeService pendingHeldByAccountIds imputation:
+ * explicit amount>0 wins; if the cheque has no positive splits, share the
+ * full cheque amount equally across all tags (1 tag → full).
+ */
+export const effectivePendingAllocationAmount = (
+  cheque: {
+    amount: number;
+    allocations?: Array<{ accountId: number; amount: number }> | null;
+  },
+  overlayAccountIds: number[],
+): number => {
+  const allocs = cheque.allocations ?? [];
+  if (allocs.length === 0 || overlayAccountIds.length === 0) return 0;
+
+  const wanted = new Set(overlayAccountIds);
+  const positiveSum = allocs.reduce(
+    (sum, row) => sum + (row.amount > 0 ? row.amount : 0),
+    0,
+  );
+  const relevant = allocs.filter((row) => wanted.has(row.accountId));
+  if (relevant.length === 0) return 0;
+
+  if (positiveSum > 0) {
+    return relevant.reduce(
+      (sum, row) => sum + (row.amount > 0 ? row.amount : 0),
+      0,
+    );
+  }
+
+  const share = Number(cheque.amount) / allocs.length;
+  return share * relevant.length;
+};
+
 /** index held rows by accountId */
 export const indexPendingChequeHeld = (
   rows: PendingChequeHeldByAccount[],

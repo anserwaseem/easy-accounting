@@ -14,6 +14,7 @@ import {
   saveIncludeCheques,
   usePendingChequeHeldOverlay,
 } from '@/renderer/hooks/usePendingChequeHeldOverlay';
+import { effectivePendingAllocationAmount } from '@/lib/pendingChequeHeld';
 import type { Cheque, LedgerView } from '@/types';
 import {
   formatDisplayDate,
@@ -507,9 +508,10 @@ const LedgerReportPage = () => {
               </div>
               <ul className="space-y-1 text-muted-foreground">
                 {pendingCheques.map((c) => {
-                  const alloc = (c.allocations ?? [])
-                    .filter((a) => overlayAccountIds.includes(a.accountId))
-                    .reduce((s, a) => s + (a.amount > 0 ? a.amount : 0), 0);
+                  const alloc = effectivePendingAllocationAmount(
+                    c,
+                    overlayAccountIds,
+                  );
                   return (
                     <li key={c.id ?? c.chequeNumber} className="tabular-nums">
                       #{c.chequeNumber}

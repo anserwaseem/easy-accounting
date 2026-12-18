@@ -103,19 +103,52 @@ const SQL = {
       actualClearanceDate = NULL,
       clearedJournalId = NULL
     WHERE id = @id`,
+  // when a pending cheque has no positive allocation amounts, impute the
+  // full cheque amount across its tags (1 tag → full; N tags → equal share)
   pendingHeldByAccountIds: `
+    WITH pending_cheques AS (
+      SELECT
+        c.id AS chequeId,
+        c.amount AS chequeAmount,
+        COALESCE(SUM(CASE WHEN a.amount > 0 THEN a.amount ELSE 0 END), 0)
+          AS positiveAllocated,
+        COUNT(a.id) AS allocCount
+      FROM cheques c
+      LEFT JOIN cheque_allocations a ON a.chequeId = c.id
+      WHERE c.status = 'pending'
+      GROUP BY c.id, c.amount
+    ),
+    effective_alloc AS (
+      SELECT
+        a.accountId AS accountId,
+        a.chequeId AS chequeId,
+        CASE
+          WHEN a.amount > 0 THEN a.amount
+          WHEN pc.positiveAllocated = 0 AND pc.allocCount > 0
+            THEN pc.chequeAmount * 1.0 / pc.allocCount
+          ELSE 0
+        END AS effectiveAmount,
+        CASE
+          WHEN a.amount > 0 THEN 0
+          WHEN pc.positiveAllocated = 0 AND pc.allocCount > 0 THEN 0
+          WHEN a.amount <= 0 THEN 1
+          ELSE 0
+        END AS isUnspecified
+      FROM cheque_allocations a
+      INNER JOIN pending_cheques pc ON pc.chequeId = a.chequeId
+    )
     SELECT
-      a.accountId AS accountId,
-      COALESCE(SUM(CASE WHEN a.amount > 0 THEN a.amount ELSE 0 END), 0) AS heldAmount,
-      COUNT(DISTINCT CASE WHEN a.amount > 0 THEN c.id END) AS chequeCount,
-      COUNT(DISTINCT CASE WHEN a.amount <= 0 THEN c.id END) AS unspecifiedCount
-    FROM cheque_allocations a
-    INNER JOIN cheques c ON c.id = a.chequeId
-    WHERE c.status = 'pending'
-      AND a.accountId IN (
-        SELECT CAST(j.value AS INTEGER) FROM json_each(@accountIdsJson) AS j
-      )
-    GROUP BY a.accountId`,
+      e.accountId AS accountId,
+      COALESCE(SUM(e.effectiveAmount), 0) AS heldAmount,
+      COUNT(DISTINCT CASE WHEN e.effectiveAmount > 0 THEN e.chequeId END)
+        AS chequeCount,
+      COUNT(DISTINCT CASE WHEN e.isUnspecified = 1 THEN e.chequeId END)
+        AS unspecifiedCount
+    FROM effective_alloc e
+    WHERE e.accountId IN (
+      SELECT CAST(j.value AS INTEGER) FROM json_each(@accountIdsJson) AS j
+    )
+    GROUP BY e.accountId`,
   listPendingForAccountIds: `
     SELECT DISTINCT c.id, c.chartId, c.tourId, c.chequeNumber, c.bankName,
       c.branchName, c.amount, c.receivedDate, c.expectedClearanceDate, c.status,
@@ -622,8 +655,10 @@ export class ChequeService {
   }
 
   /**
-   * pending allocation overlay for account reports.
-   * only status=pending; amount<=0 counted as unspecified, not held rupees.
+   * pending allocation overlay for account reports (status=pending only).
+   * amount>0 uses the split; if every tag on the cheque is amount<=0, the
+   * full cheque amount is shared equally across tags (single tag → full).
+   * leftover zero tags beside positive splits stay unspecified (TBD).
    */
   async getPendingChequeHeldByAccountIds(
     accountIds: number[],
