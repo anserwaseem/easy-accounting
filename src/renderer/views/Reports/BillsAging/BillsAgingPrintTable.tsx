@@ -50,6 +50,7 @@ export const buildBillsAgingRows = (
         billNumber: bill.billNumber,
         billDate: bill.billDate,
         billPercentage: bill.billPercentage,
+        tierBreakdown: bill.tierBreakdown,
         balance: bill.finalBalance,
         daysStatus: bill.daysStatus,
         sortKey: `${account.accountCode?.toString()?.trim() || ''}-${
@@ -96,6 +97,7 @@ export const BillsAgingPrintTable: FC<BillsAgingPrintTableProps> = React.memo(
       new Set([
         'accountCode',
         'billNumber',
+        'tierBreakdown',
         'billDate',
         'billPercentage',
         'balance',
@@ -103,6 +105,8 @@ export const BillsAgingPrintTable: FC<BillsAgingPrintTableProps> = React.memo(
       ]);
     const vc = (id: string): boolean => visibleColumns.has(id);
     const showDaysStatus = !hideStatus && vc('daysStatus');
+    const showTierBreakdown =
+      vc('tierBreakdown') && allRows.some((row) => row.tierBreakdown);
 
     // calculate total balance (rounded)
     const totalBalance = useMemo(
@@ -117,6 +121,7 @@ export const BillsAgingPrintTable: FC<BillsAgingPrintTableProps> = React.memo(
     const labelSpan =
       (vc('accountCode') ? 1 : 0) +
       (vc('billNumber') ? 1 : 0) +
+      (showTierBreakdown ? 1 : 0) +
       (vc('billDate') ? 1 : 0) +
       (vc('billPercentage') ? 1 : 0);
 
@@ -130,6 +135,7 @@ export const BillsAgingPrintTable: FC<BillsAgingPrintTableProps> = React.memo(
             <TableRow>
               {vc('accountCode') && <TableCell>Account</TableCell>}
               {vc('billNumber') && <TableCell>Bill #</TableCell>}
+              {showTierBreakdown && <TableCell>Tier Breakdown</TableCell>}
               {vc('billDate') && <TableCell>Bill Date</TableCell>}
               {vc('billPercentage') && <TableCell>%</TableCell>}
               {vc('balance') && (
@@ -153,6 +159,11 @@ export const BillsAgingPrintTable: FC<BillsAgingPrintTableProps> = React.memo(
                   </TableCell>
                 )}
                 {vc('billNumber') && <TableCell>{row.billNumber}</TableCell>}
+                {showTierBreakdown && (
+                  <TableCell className="whitespace-pre-line">
+                    {row.tierBreakdown ?? ''}
+                  </TableCell>
+                )}
                 {vc('billDate') && (
                   <TableCell>{formatDisplayDate(row.billDate)}</TableCell>
                 )}

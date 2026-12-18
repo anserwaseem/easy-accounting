@@ -61,7 +61,8 @@ export const printBillsAgingIframe = (): void => {
   head.appendChild(extra);
 
   const title = document.createElement('title');
-  title.textContent = 'Bills Aging';
+  title.textContent =
+    printHeader?.querySelector('h1')?.textContent?.trim() || 'Bills Aging';
   head.appendChild(title);
 
   // copy the heading and table markup, without the hidden/print wrapper classes

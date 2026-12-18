@@ -70,12 +70,14 @@ import {
 } from './BillsAgingPrintTable';
 import { printBillsAgingIframe } from './printBillsAging';
 import { withBillsSubset } from './accountTotals';
-import { BillsAging, BillsAgingRow } from './types';
+import { combineFamilyAging } from './combineFamilyAging';
+import type { BillItem, BillsAging, BillsAgingRow } from './types';
 
 type BillsAgingExportRow = {
   accountCode?: number | string;
   headName?: string;
   billNumber: string;
+  tierBreakdown?: string;
   billDate: string;
   billPercentage: number | string;
   balance: number;
@@ -127,6 +129,7 @@ export const buildBillsAgingExportPayload = (
   );
   const showHeadNames =
     selectedHead === ALL_PARTIES_HEAD && distinctHeads.size > 1;
+  const familyMode = rest.some((arg) => arg === true);
 
   const rows: BillsAgingExportRow[] = rowsBase.map((row) => {
     let daysStatusText = '';
@@ -144,6 +147,7 @@ export const buildBillsAgingExportPayload = (
       accountCode: row.accountCode,
       headName: showHeadNames ? row.headName : undefined,
       billNumber: row.billNumber,
+      tierBreakdown: row.tierBreakdown,
       billDate: formatDisplayDate(row.billDate),
       billPercentage: formatJournalDiscountLabel(row.billPercentage),
       balance: row.balance,
@@ -159,6 +163,16 @@ export const buildBillsAgingExportPayload = (
         ] as ReportExportPayload<BillsAgingExportRow>['columns'])
       : []),
     { key: 'billNumber', header: 'Bill #', format: 'string', width: 14 },
+    ...(familyMode
+      ? ([
+          {
+            key: 'tierBreakdown',
+            header: 'Tier Breakdown',
+            format: 'string',
+            width: 28,
+          },
+        ] as ReportExportPayload<BillsAgingExportRow>['columns'])
+      : []),
     { key: 'billDate', header: 'Bill Date', format: 'string', width: 12 },
     { key: 'billPercentage', header: '%', format: 'string', width: 8 },
     { key: 'balance', header: 'Balance', format: 'currency', width: 14 },
@@ -179,6 +193,7 @@ export const buildBillsAgingExportPayload = (
       'accountCode',
       'headName',
       'billNumber',
+      'tierBreakdown',
       'billDate',
       'billPercentage',
       'balance',
@@ -188,10 +203,10 @@ export const buildBillsAgingExportPayload = (
     vc.has(String(column.key)),
   );
 
-  const title = 'Bills Aging';
-  const subtitle = `Report for ${selectedHead} on ${formatDisplayDate(
-    selectedDate as Date,
-  )}`;
+  const title = familyMode ? 'Combined Bills Aging' : 'Bills Aging';
+  const subtitle = `${
+    familyMode ? 'Combined report' : 'Report'
+  } for ${selectedHead} on ${formatDisplayDate(selectedDate as Date)}`;
 
   // sum of the Balance column so Excel gets an auto-sum total row
   const totalBalance = rows.reduce((sum, row) => sum + (row.balance ?? 0), 0);
@@ -206,14 +221,13 @@ export const buildBillsAgingExportPayload = (
   return {
     title,
     subtitle,
-    sheetName: 'Bills Aging',
-    suggestedFileName: `Bills_Aging_${selectedHead.replace(
-      /\s+/g,
-      '_',
-    )}_${format(startDate as Date, 'yyyy-MM-dd')}_${format(
-      selectedDate as Date,
+    sheetName: title,
+    suggestedFileName: `${
+      familyMode ? 'Combined_' : ''
+    }Bills_Aging_${selectedHead.replace(/\s+/g, '_')}_${format(
+      startDate as Date,
       'yyyy-MM-dd',
-    )}.xlsx`,
+    )}_${format(selectedDate as Date, 'yyyy-MM-dd')}.xlsx`,
     columns:
       visibleColumnsList as ReportExportPayload<BillsAgingExportRow>['columns'],
     rows,
@@ -228,6 +242,7 @@ const BillsAgingPage = () => {
     startDate,
     selectedDate,
     charts,
+    allAccounts,
     itemTypes,
     billsAging,
     isLoading,
@@ -237,7 +252,10 @@ const BillsAgingPage = () => {
     refreshData,
     infoMessage,
     selectedCustomerIds,
+    expandedSelectedCustomerIds,
     handleCustomerFilterChange,
+    familyMode,
+    handleFamilyModeChange,
     allPartiesOptions,
   } = useBillsAging();
 
@@ -290,17 +308,20 @@ const BillsAgingPage = () => {
   }, [agePreset, customDays]);
 
   const discountFilterFn = useCallback(
-    (billPercentage: number | string) => {
+    (bill: BillItem) => {
       if (discountPreset === 'all') return true;
-
-      const numericPct = profilePercentFromJournalLabel(billPercentage);
 
       const targetMin =
         discountPreset === 'custom'
           ? Number(customDiscount)
           : Number(discountPreset);
       if (!Number.isFinite(targetMin)) return true;
-      return numericPct !== null && numericPct >= targetMin;
+      const percentages =
+        bill.tierDiscounts ??
+        [profilePercentFromJournalLabel(bill.billPercentage)].filter(
+          (percentage): percentage is number => percentage !== null,
+        );
+      return percentages.some((percentage) => percentage >= targetMin);
     },
     [discountPreset, customDiscount],
   );
@@ -342,7 +363,7 @@ const BillsAgingPage = () => {
     (hideStatus ? 1 : 0) +
     (hideNonPositiveOutstanding ? 1 : 0) +
     (selectedCustomerIds.length > 0 ? 1 : 0) +
-    (accountTypeFilter !== 'all' ? 1 : 0) +
+    (!familyMode && accountTypeFilter !== 'all' ? 1 : 0) +
     (agePreset !== 'all' ? 1 : 0) +
     (discountPreset !== 'all' ? 1 : 0) +
     (sortBy !== 'code' ? 1 : 0);
@@ -352,18 +373,36 @@ const BillsAgingPage = () => {
     printBillsAgingIframe();
   };
 
+  const reportAccounts = useMemo(
+    () =>
+      familyMode
+        ? combineFamilyAging(
+            billsAging.accounts,
+            itemTypes.map((itemType) => itemType.name),
+            selectedDate,
+            allAccounts,
+          )
+        : billsAging.accounts,
+    [allAccounts, billsAging.accounts, familyMode, itemTypes, selectedDate],
+  );
+
+  const changeFamilyMode = (enabled: boolean) => {
+    if (enabled) setAccountTypeFilter('all');
+    handleFamilyModeChange(enabled);
+  };
+
   const visibleAccounts = useMemo(() => {
-    let filtered = billsAging.accounts;
+    let filtered = reportAccounts;
 
     // filter by selected customers
-    if (selectedCustomerIds.length > 0) {
+    if (expandedSelectedCustomerIds.length > 0) {
       filtered = filtered.filter((acc) =>
-        selectedCustomerIds.includes(acc.accountId),
+        expandedSelectedCustomerIds.includes(acc.accountId),
       );
     }
 
     // filter by account variant / item type
-    if (accountTypeFilter !== 'all') {
+    if (!familyMode && accountTypeFilter !== 'all') {
       if (accountTypeFilter === 'main') {
         filtered = filtered.filter(
           (acc) => !getAccountTypeInfo(acc).headerIsTyped,
@@ -404,7 +443,7 @@ const BillsAgingPage = () => {
               if (bill.daysStatus.days < minDaysThreshold) return false;
             }
             if (isDiscountFiltered) {
-              if (!discountFilterFn(bill.billPercentage)) return false;
+              if (!discountFilterFn(bill)) return false;
             }
             return true;
           });
@@ -483,8 +522,9 @@ const BillsAgingPage = () => {
     // default / code: base then tiers by account code
     return clusterAccountsByFamily(withNameCode, itemTypeNames);
   }, [
-    billsAging.accounts,
-    selectedCustomerIds,
+    reportAccounts,
+    expandedSelectedCustomerIds,
+    familyMode,
     accountTypeFilter,
     getAccountTypeInfo,
     hideNonPositiveOutstanding,
@@ -501,6 +541,7 @@ const BillsAgingPage = () => {
       { id: 'accountCode', label: 'Account' },
       { id: 'headName', label: 'Head' },
       { id: 'billNumber', label: 'Bill #' },
+      { id: 'tierBreakdown', label: 'Tier Breakdown' },
       { id: 'billDate', label: 'Bill Date' },
       { id: 'billPercentage', label: '%' },
       { id: 'balance', label: 'Balance' },
@@ -533,6 +574,7 @@ const BillsAgingPage = () => {
         startDate,
         selectedDate,
         visibleBillsAgingColumns,
+        familyMode,
       );
       exportReportToExcel(payload);
       toast({
@@ -557,6 +599,7 @@ const BillsAgingPage = () => {
     startDate,
     selectedDate,
     visibleBillsAgingColumns,
+    familyMode,
   ]);
 
   // head tags (screen + print) only earn their place when the selection spans
@@ -630,11 +673,43 @@ const BillsAgingPage = () => {
               report gets more room below. On a phone they still wrap. */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/40">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <h1 className="title-new truncate">Bills Aging</h1>
+              <h1 className="title-new truncate">
+                {familyMode ? 'Combined Bills Aging' : 'Bills Aging'}
+              </h1>
+              <div
+                className="flex items-center gap-1"
+                role="group"
+                aria-label="Bills aging mode"
+              >
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={familyMode ? 'outline' : 'secondary'}
+                  aria-pressed={!familyMode}
+                  onClick={() => changeFamilyMode(false)}
+                >
+                  Single
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={familyMode ? 'secondary' : 'outline'}
+                  aria-pressed={familyMode}
+                  onClick={() => changeFamilyMode(true)}
+                >
+                  Combined
+                </Button>
+              </div>
               {!isLoading && (
                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-muted text-muted-foreground border">
                   {visibleAccounts.length}{' '}
-                  {visibleAccounts.length === 1 ? 'account' : 'accounts'}
+                  {familyMode
+                    ? visibleAccounts.length === 1
+                      ? 'family'
+                      : 'families'
+                    : visibleAccounts.length === 1
+                    ? 'account'
+                    : 'accounts'}
                 </span>
               )}
             </div>
@@ -856,10 +931,13 @@ const BillsAgingPage = () => {
               </SelectContent>
             </Select>
             <Select
-              value={accountTypeFilter}
+              value={familyMode ? 'all' : accountTypeFilter}
               onValueChange={setAccountTypeFilter}
             >
-              <SelectTrigger className="w-full sm:w-[155px]">
+              <SelectTrigger
+                className="w-full sm:w-[155px]"
+                disabled={familyMode}
+              >
                 <SelectValue placeholder="All Types" />
               </SelectTrigger>
               <SelectContent>
@@ -1085,10 +1163,13 @@ const BillsAgingPage = () => {
                     </SelectContent>
                   </Select>
                   <Select
-                    value={accountTypeFilter}
+                    value={familyMode ? 'all' : accountTypeFilter}
                     onValueChange={setAccountTypeFilter}
                   >
-                    <SelectTrigger className="w-full sm:w-[155px]">
+                    <SelectTrigger
+                      className="w-full sm:w-[155px]"
+                      disabled={familyMode}
+                    >
                       <SelectValue placeholder="All Types" />
                     </SelectTrigger>
                     <SelectContent>
@@ -1219,7 +1300,8 @@ const BillsAgingPage = () => {
       {/* Title that shows when printing */}
       <div className="hidden print:block mb-4 print-header">
         <h1 className="text-left font-semibold text-2xl mb-1">
-          Report for {selectedHead} on {formatDisplayDate(selectedDate)}
+          {familyMode ? 'Combined Bills Aging' : 'Bills Aging'} for{' '}
+          {selectedHead} on {formatDisplayDate(selectedDate)}
         </h1>
       </div>
 

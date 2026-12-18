@@ -3,7 +3,14 @@ import { isEmpty, sumBy } from 'lodash';
 import { format, subDays } from 'date-fns';
 import { getFixedNumber, getMonthsAndDaysBetween } from 'renderer/lib/utils';
 import type { Account, Chart, ItemType, LedgerView } from '@/types';
+import { REPORT_FILTER_KEYS } from 'types';
 import { formatDisplayDate } from '@/lib/displayDate';
+import {
+  loadSavedFilters,
+  makeSavedState,
+  saveSavedFilters,
+} from '@/renderer/lib/reportFilters';
+import { getPartyFamilyAccountIds } from '@/renderer/views/NewInvoice/lib/partyFamilyBalance';
 import type {
   BillsAging,
   BillsAgingAccount,
@@ -62,6 +69,9 @@ export const useBillsAging = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [infoMessage, setInfoMessage] = useState<string>('');
   const [selectedCustomerIds, setSelectedCustomerIds] = useState<number[]>([]);
+  const [familyMode, setFamilyMode] = useState(
+    () => loadSavedFilters(REPORT_FILTER_KEYS.billsAging).familyMode === true,
+  );
 
   const [itemTypes, setItemTypes] = useState<ItemType[]>([]);
 
@@ -483,6 +493,39 @@ export const useBillsAging = () => {
     loadInitialData();
   }, [fetchItemTypes, loadInitialData]);
 
+  const itemTypeNames = useMemo(
+    () => itemTypes.map((itemType) => itemType.name).filter(Boolean),
+    [itemTypes],
+  );
+
+  const expandedSelectedCustomerIds = useMemo(() => {
+    if (!familyMode || selectedCustomerIds.length === 0) {
+      return selectedCustomerIds;
+    }
+
+    const accountsById = new Map(
+      allAccounts.map((account) => [account.id, account]),
+    );
+    const expandedIds = new Set<number>();
+    for (const selectedId of selectedCustomerIds) {
+      const selectedAccount = accountsById.get(selectedId);
+      if (!selectedAccount) {
+        expandedIds.add(selectedId);
+        continue;
+      }
+
+      const sameHeadAccounts = allAccounts.filter(
+        (account) => account.headName === selectedAccount.headName,
+      );
+      getPartyFamilyAccountIds(
+        selectedId,
+        sameHeadAccounts,
+        itemTypeNames,
+      ).forEach((accountId) => expandedIds.add(accountId));
+    }
+    return [...expandedIds];
+  }, [allAccounts, familyMode, itemTypeNames, selectedCustomerIds]);
+
   const isAllParties = selectedHead === ALL_PARTIES_HEAD;
 
   // string keys keep the report effect stable: identical content never refires it.
@@ -493,7 +536,7 @@ export const useBillsAging = () => {
     [charts],
   );
   const allPartiesSelectionKey = isAllParties
-    ? selectedCustomerIds.join(',')
+    ? expandedSelectedCustomerIds.join(',')
     : '';
 
   // recompute the report whenever the scope, period, or all-parties selection changes
@@ -552,6 +595,14 @@ export const useBillsAging = () => {
     setSelectedCustomerIds(ids);
   };
 
+  const handleFamilyModeChange = (enabled: boolean) => {
+    setFamilyMode(enabled);
+    saveSavedFilters(
+      REPORT_FILTER_KEYS.billsAging,
+      makeSavedState(undefined, undefined, { familyMode: enabled }),
+    );
+  };
+
   const handleDateChange = (date: Date | undefined) => {
     if (!date) return;
     setSelectedDate(date);
@@ -570,9 +621,12 @@ export const useBillsAging = () => {
   return {
     selectedHead,
     isAllParties,
+    familyMode,
+    handleFamilyModeChange,
     startDate,
     selectedDate,
     charts,
+    allAccounts,
     itemTypes,
     billsAging,
     isLoading,
@@ -582,6 +636,7 @@ export const useBillsAging = () => {
     refreshData,
     infoMessage,
     selectedCustomerIds,
+    expandedSelectedCustomerIds,
     handleCustomerFilterChange,
     allPartiesOptions,
   };

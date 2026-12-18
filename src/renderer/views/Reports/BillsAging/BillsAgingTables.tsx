@@ -36,17 +36,17 @@ interface BillsAgingTablesProps {
 
 const chargeHitsAccount = (
   invoice: InvoiceView,
-  accountId: number,
+  accountIds: number[],
   chargeAccountId?: number | null,
 ): boolean => {
   if (chargeAccountId != null && chargeAccountId > 0) {
-    return chargeAccountId === accountId;
+    return accountIds.includes(chargeAccountId);
   }
   return !invoice.invoiceItems.some(
     (item) =>
       item.accountId != null &&
       item.accountId > 0 &&
-      item.accountId !== accountId,
+      !accountIds.includes(item.accountId),
   );
 };
 
@@ -80,22 +80,24 @@ const BillLineRow: FC<{ item: InvoiceItemView }> = ({ item }) => {
 const BillLinePanel: FC<{
   invoice: InvoiceView | null;
   accountId: number;
-}> = ({ invoice, accountId }) => {
+  memberAccountIds?: number[];
+}> = ({ invoice, accountId, memberAccountIds }) => {
   if (!invoice) {
     return <p className="text-sm text-muted-foreground">Loading lines…</p>;
   }
+  const accountIds = memberAccountIds ?? [accountId];
   const lines = invoice.invoiceItems.filter((item) => {
     if (item.accountId == null || item.accountId <= 0) return true;
-    return item.accountId === accountId;
+    return accountIds.includes(item.accountId);
   });
   const showShipping = chargeHitsAccount(
     invoice,
-    accountId,
+    accountIds,
     invoice.shippingAccountId,
   );
   const showExtra = chargeHitsAccount(
     invoice,
-    accountId,
+    accountIds,
     invoice.extraDiscountAccountId,
   );
   return (
@@ -233,6 +235,11 @@ const AccountCard: FC<AccountCardProps> = React.memo(
                 </span>
               )}
             </h3>
+            {account.memberTierLabels?.length ? (
+              <p className="mt-1 text-xs text-muted-foreground">
+                Tiers: {account.memberTierLabels.join(', ')}
+              </p>
+            ) : null}
             {(account.phone1 || account.phone2) && (
               <div className="flex items-center gap-1.5 text-sm font-medium text-slate-400 dark:text-slate-500">
                 <span className="text-slate-400">📞</span>
@@ -312,6 +319,11 @@ const AccountCard: FC<AccountCardProps> = React.memo(
                             {formatJournalDiscountLabel(bill.billPercentage)} ·{' '}
                             {formatDisplayDate(bill.billDate)}
                           </p>
+                          {bill.tierBreakdown ? (
+                            <p className="mt-1 whitespace-pre-line text-xs text-muted-foreground">
+                              {bill.tierBreakdown}
+                            </p>
+                          ) : null}
                         </div>
                         <p className="shrink-0 text-right text-[15px] font-semibold tabular-nums">
                           {getFormattedCurrencyInt(bill.billAmount, {
@@ -432,32 +444,39 @@ const AccountCard: FC<AccountCardProps> = React.memo(
                       >
                         <TableRow>
                           <TableCell className="font-medium align-bottom">
-                            <span className="inline-flex items-center gap-1">
-                              {bill.billNumber}
-                              {bill.invoiceId != null ? (
-                                <button
-                                  type="button"
-                                  className="inline-flex h-6 w-6 items-center justify-center rounded-sm hover:bg-muted"
-                                  aria-expanded={linesOpen}
-                                  aria-label={
-                                    linesOpen
-                                      ? 'Hide bill lines'
-                                      : 'Show bill lines'
-                                  }
-                                  onClick={() => {
-                                    if (bill.invoiceId != null) {
-                                      toggleBillLines(bill.invoiceId);
+                            <div>
+                              <span className="inline-flex items-center gap-1">
+                                {bill.billNumber}
+                                {bill.invoiceId != null ? (
+                                  <button
+                                    type="button"
+                                    className="inline-flex h-6 w-6 items-center justify-center rounded-sm hover:bg-muted"
+                                    aria-expanded={linesOpen}
+                                    aria-label={
+                                      linesOpen
+                                        ? 'Hide bill lines'
+                                        : 'Show bill lines'
                                     }
-                                  }}
-                                >
-                                  {linesOpen ? (
-                                    <ChevronDown size={14} />
-                                  ) : (
-                                    <ChevronRight size={14} />
-                                  )}
-                                </button>
+                                    onClick={() => {
+                                      if (bill.invoiceId != null) {
+                                        toggleBillLines(bill.invoiceId);
+                                      }
+                                    }}
+                                  >
+                                    {linesOpen ? (
+                                      <ChevronDown size={14} />
+                                    ) : (
+                                      <ChevronRight size={14} />
+                                    )}
+                                  </button>
+                                ) : null}
+                              </span>
+                              {bill.tierBreakdown ? (
+                                <div className="mt-1 whitespace-pre-line text-xs font-normal text-muted-foreground">
+                                  {bill.tierBreakdown}
+                                </div>
                               ) : null}
-                            </span>
+                            </div>
                           </TableCell>
                           <TableCell className="align-bottom">
                             {formatJournalDiscountLabel(bill.billPercentage)}
@@ -535,6 +554,7 @@ const AccountCard: FC<AccountCardProps> = React.memo(
                               <BillLinePanel
                                 invoice={openInvoice}
                                 accountId={account.accountId}
+                                memberAccountIds={account.memberAccountIds}
                               />
                             </TableCell>
                           </TableRow>

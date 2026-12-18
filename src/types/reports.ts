@@ -179,4 +179,5 @@ export const REPORT_FILTER_KEYS = {
   vendorStockActivity: 'reports.vendorStockActivity.filters',
   collectionSheet: 'reports.collectionSheet.filters',
   agentCommission: 'reports.agentCommission.filters',
+  billsAging: 'reports.billsAging.filters',
 } as const;

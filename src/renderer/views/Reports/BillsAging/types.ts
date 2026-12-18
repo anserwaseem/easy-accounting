@@ -12,6 +12,8 @@ export interface BillItem {
   billDate: string;
   /** tier-level amounts when split invoices are collapsed in Combined mode */
   tierBreakdown?: string;
+  /** source discounts used by the discount filter for collapsed invoices */
+  tierDiscounts?: number[];
   billAmount: number;
   receipts: BillReceipt[];
   finalBalance: number;
@@ -41,6 +43,8 @@ export interface BillsAgingAccount {
   headName?: string;
   /** source accounts represented by a Combined family section */
   memberAccountIds?: number[];
+  /** typed account labels shown under a Combined family heading */
+  memberTierLabels?: string[];
   bills: BillItem[];
   unallocatedReceipts: UnallocatedReceipt[];
   totalBillAmount: number;

@@ -1,4 +1,5 @@
 import { combineFamilyAging } from '../combineFamilyAging';
+import { buildBillsAgingRows } from '../BillsAgingPrintTable';
 import type { BillsAgingAccount, BillItem } from '../types';
 
 const bill = (
@@ -39,6 +40,32 @@ const account = (
 });
 
 describe('combineFamilyAging', () => {
+  it('keeps opening-balance carry-forwards as separate bills', () => {
+    const combined = combineFamilyAging(
+      [
+        account({
+          accountId: 1,
+          accountName: 'Customer',
+          accountCode: 'CUSTOMER',
+          bills: [bill({ billNumber: 'Opening Balance', billAmount: 100 })],
+        }),
+        account({
+          accountId: 2,
+          accountName: 'Customer - Type T',
+          accountCode: 'CUSTOMER-T',
+          bills: [bill({ billNumber: 'Opening Balance', billAmount: 200 })],
+        }),
+      ],
+      ['T'],
+      new Date('2026-06-01T00:00:00.000Z'),
+    );
+
+    expect(combined[0].bills).toHaveLength(2);
+    expect(combined[0].bills.map((item) => item.billAmount)).toEqual([
+      100, 200,
+    ]);
+  });
+
   it('groups split invoices and applies family receipts FIFO across account tiers', () => {
     const accounts = [
       account({
@@ -89,6 +116,7 @@ describe('combineFamilyAging', () => {
             invoiceId: 411,
             billAmount: 345600,
             billPercentage: 28,
+            billDate: '2026-01-01T07:00:00.000Z',
           }),
         ],
       }),
@@ -127,6 +155,7 @@ describe('combineFamilyAging', () => {
       billAmount: 680520,
       finalBalance: 13118,
       tierBreakdown: expect.stringContaining('T · 28% — 345,600'),
+      tierDiscounts: [20, 28],
     });
     expect(family.bills[1].receipts).toEqual([
       {
@@ -142,5 +171,12 @@ describe('combineFamilyAging', () => {
     expect(family.totalOutstanding).toBe(213118);
     expect(family.totalUnallocated).toBe(0);
     expect(family.bills[1].tierBreakdown).toContain('20% — 334,920');
+    expect(
+      buildBillsAgingRows({
+        headName: 'Head',
+        asOfDate: '2026-06-01',
+        accounts: [family],
+      }).find((row) => row.billNumber === '411')?.tierBreakdown,
+    ).toBe(family.bills[1].tierBreakdown);
   });
 });

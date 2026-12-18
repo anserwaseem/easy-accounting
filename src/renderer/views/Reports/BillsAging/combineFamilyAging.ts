@@ -12,6 +12,13 @@ type FamilyBill = {
   accountId: number;
 };
 
+export interface FamilyAccountIdentity {
+  id: number;
+  name: string;
+  code?: string | number | null;
+  headName?: string;
+}
+
 const formatTierAmount = (amount: number): string =>
   amount.toLocaleString('en-US', { maximumFractionDigits: 2 });
 
@@ -149,6 +156,12 @@ export const combineFamilyAging = (
   accounts: BillsAgingAccount[],
   itemTypeNames: string[],
   asOfDate: Date,
+  accountIdentities: FamilyAccountIdentity[] = accounts.map((account) => ({
+    id: account.accountId,
+    name: account.accountName,
+    code: account.accountCode,
+    headName: account.headName,
+  })),
 ): BillsAgingAccount[] => {
   const accountsById = new Map(
     accounts.map((account) => [account.accountId, account]),
@@ -165,55 +178,59 @@ export const combineFamilyAging = (
       continue;
     }
 
-    const sameHeadAccounts = accounts.filter(
+    const sameHeadIdentities = accountIdentities.filter(
       (account) => account.headName === first.headName,
     );
     const familyIds = getPartyFamilyAccountIds(
       firstId,
-      sameHeadAccounts.map((account) => ({
-        id: account.accountId,
-        name: account.accountName,
-        code: account.accountCode,
-      })),
+      sameHeadIdentities,
       itemTypeNames,
     );
-    const members = sameHeadAccounts.filter((account) =>
+    const members = accounts.filter((account) =>
       familyIds.includes(account.accountId),
     );
     members.forEach((account) => remainingIds.delete(account.accountId));
 
+    const familyIdentities = sameHeadIdentities.filter((account) =>
+      familyIds.includes(account.id),
+    );
     const typingContext = buildPartyTypingContext(
-      members.map((account) => ({
-        id: account.accountId,
-        name: account.accountName,
-        code: account.accountCode,
-      })),
+      familyIdentities,
       itemTypeNames,
     );
-    const base =
-      members.find(
-        (account) =>
-          !isTypedPartyAccount(
-            {
-              name: account.accountName,
-              code: account.accountCode,
-            },
-            typingContext,
-          ),
-      ) ?? first;
+    const baseIdentity = familyIdentities.find(
+      (account) => !isTypedPartyAccount(account, typingContext),
+    );
+    const activeBase =
+      members.find((account) => account.accountId === baseIdentity?.id) ??
+      first;
+    const base: BillsAgingAccount = baseIdentity
+      ? {
+          ...activeBase,
+          accountId: baseIdentity.id,
+          accountName: baseIdentity.name,
+          accountCode: baseIdentity.code ?? undefined,
+          headName: baseIdentity.headName,
+        }
+      : activeBase;
 
     const allBills: FamilyBill[] = members.flatMap((account) =>
       account.bills.map((bill) => ({ bill, accountId: account.accountId })),
     );
+    const groupedBills: FamilyBill[] = [];
     const splitGroups = new Map<string, FamilyBill[]>();
     for (const familyBill of allBills) {
-      const key = `${familyBill.bill.billNumber}\u0000${familyBill.bill.billDate}`;
+      if (familyBill.bill.invoiceId == null) {
+        groupedBills.push(familyBill);
+        continue;
+      }
+      const dateKey = familyBill.bill.billDate.slice(0, 10);
+      const key = `${familyBill.bill.billNumber}\u0000${dateKey}`;
       const group = splitGroups.get(key) ?? [];
       group.push(familyBill);
       splitGroups.set(key, group);
     }
 
-    const groupedBills: FamilyBill[] = [];
     for (const group of splitGroups.values()) {
       const distinctAccounts = new Set(group.map((item) => item.accountId));
       if (distinctAccounts.size < 2) {
@@ -230,6 +247,14 @@ export const combineFamilyAging = (
             : formatTierAmount(item.bill.billAmount);
         })
         .join('\n');
+      const tierDiscounts = group.flatMap(({ bill }) => {
+        const discount = Number(bill.billPercentage);
+        return bill.billPercentage !== '-' &&
+          bill.billPercentage !== '' &&
+          Number.isFinite(discount)
+          ? [discount]
+          : [];
+      });
       groupedBills.push({
         accountId: base.accountId,
         bill: {
@@ -238,6 +263,7 @@ export const combineFamilyAging = (
             .invoiceId,
           billPercentage: '-',
           tierBreakdown: breakdown,
+          tierDiscounts,
           billAmount: group.reduce(
             (sum, item) => sum + item.bill.billAmount,
             0,
@@ -260,7 +286,18 @@ export const combineFamilyAging = (
     );
     combined.push({
       ...base,
-      memberAccountIds: members.map((account) => account.accountId),
+      memberAccountIds: familyIds,
+      memberTierLabels: familyIdentities
+        .filter((account) => account.id !== base.accountId)
+        .map((account) => {
+          const suffix = getHeaderTypedSuffixFromCode(
+            { code: account.code },
+            typingContext,
+          );
+          return suffix.headerIsTyped
+            ? suffix.headerSuffix
+            : String(account.code ?? account.name);
+        }),
       bills: allocation.bills,
       unallocatedReceipts: allocation.unallocatedReceipts,
       totalBillAmount: allocation.bills.reduce(
