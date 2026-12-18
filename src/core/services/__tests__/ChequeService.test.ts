@@ -244,4 +244,173 @@ describe('ChequeService', () => {
     const due = await fx.cheque.listDueCheques('2026-01-15');
     expect(due.map((c) => c.chequeNumber)).toEqual(['DUE-1']);
   });
+
+  it('updates a pending cheque fields and allocations', async () => {
+    const id = await fx.cheque.recordReceivedCheque({
+      chartId: fx.agentHeadId,
+      chequeNumber: 'EDIT-1',
+      amount: 100,
+      receivedDate: '2026-01-01',
+      bankName: 'Old Bank',
+      allocations: [{ accountId: fx.shopId, amount: 100 }],
+    });
+    const updated = await fx.cheque.updateCheque({
+      chequeId: id,
+      chartId: fx.agentHeadId,
+      chequeNumber: 'EDIT-1b',
+      amount: 150,
+      receivedDate: '2026-01-02',
+      expectedClearanceDate: '2026-01-20',
+      bankName: 'New Bank',
+      branchName: 'Main',
+      notes: 'fixed',
+      allocations: [{ accountId: fx.shopId, amount: 150 }],
+    });
+    expect(updated.chequeNumber).toBe('EDIT-1b');
+    expect(updated.amount).toBe(150);
+    expect(updated.receivedDate).toBe('2026-01-02');
+    expect(updated.expectedClearanceDate).toBe('2026-01-20');
+    expect(updated.bankName).toBe('New Bank');
+    expect(updated.branchName).toBe('Main');
+    expect(updated.notes).toBe('fixed');
+    expect(updated.status).toBe('pending');
+    expect(updated.allocations?.[0].amount).toBe(150);
+  });
+
+  it('updates a cleared cheque without a journal', async () => {
+    const id = await fx.cheque.recordReceivedCheque({
+      chartId: fx.agentHeadId,
+      chequeNumber: 'EDIT-CLR',
+      amount: 100,
+      receivedDate: '2026-01-01',
+      allocations: [{ accountId: fx.shopId }],
+    });
+    await fx.cheque.clearCheque({
+      chequeId: id,
+      actualClearanceDate: '2026-01-15',
+    });
+    const updated = await fx.cheque.updateCheque({
+      chequeId: id,
+      chartId: fx.agentHeadId,
+      chequeNumber: 'EDIT-CLR-2',
+      amount: 120,
+      receivedDate: '2026-01-01',
+      actualClearanceDate: '2026-01-16',
+      allocations: [{ accountId: fx.shopId, amount: 80 }],
+    });
+    expect(updated.status).toBe('cleared');
+    expect(updated.chequeNumber).toBe('EDIT-CLR-2');
+    expect(updated.amount).toBe(120);
+    expect(updated.actualClearanceDate).toBe('2026-01-16');
+    expect(updated.clearedJournalId).toBeNull();
+    expect(updated.allocations?.[0].amount).toBe(80);
+  });
+
+  it('reposts clearance journal when editing financial fields on a cleared cheque', async () => {
+    const id = await fx.cheque.recordReceivedCheque({
+      chartId: fx.agentHeadId,
+      chequeNumber: 'EDIT-J',
+      amount: 100,
+      receivedDate: '2026-01-01',
+      allocations: [{ accountId: fx.shopId, amount: 100 }],
+    });
+    const cleared = await fx.cheque.clearCheque({
+      chequeId: id,
+      bankAccountId: fx.bankId,
+      actualClearanceDate: '2026-01-15',
+      postJournal: true,
+    });
+    const oldJournalId = cleared.clearedJournalId!;
+    expect(oldJournalId).toBeGreaterThan(0);
+
+    const updated = await fx.cheque.updateCheque({
+      chequeId: id,
+      chartId: fx.agentHeadId,
+      chequeNumber: 'EDIT-J',
+      amount: 110,
+      receivedDate: '2026-01-01',
+      actualClearanceDate: '2026-01-15',
+      allocations: [{ accountId: fx.shopId, amount: 110 }],
+    });
+    expect(updated.status).toBe('cleared');
+    expect(updated.amount).toBe(110);
+    expect(updated.clearedJournalId).not.toBeNull();
+    expect(updated.clearedJournalId).not.toBe(oldJournalId);
+
+    const oldJournal = fx.db
+      .prepare(
+        `SELECT EXISTS(SELECT 1 FROM journal rev WHERE rev.reversesJournalUuid = j.uuid) AS reversed
+         FROM journal j WHERE j.id = ?`,
+      )
+      .get(oldJournalId) as { reversed: number };
+    expect(oldJournal.reversed).toBe(1);
+
+    const newJournal = fx.db
+      .prepare(
+        `SELECT SUM(CASE WHEN debitAmount > 0 THEN debitAmount ELSE 0 END) AS debit
+         FROM journal_entry WHERE journalId = ?`,
+      )
+      .get(updated.clearedJournalId) as { debit: number };
+    expect(newJournal.debit).toBe(110);
+  });
+
+  it('reopens a cleared cheque without a journal', async () => {
+    const id = await fx.cheque.recordReceivedCheque({
+      chartId: fx.agentHeadId,
+      chequeNumber: 'REOPEN-1',
+      amount: 40,
+      receivedDate: '2026-01-01',
+    });
+    await fx.cheque.clearCheque({
+      chequeId: id,
+      actualClearanceDate: '2026-01-10',
+    });
+    const reopened = await fx.cheque.reopenCheque(id);
+    expect(reopened.status).toBe('pending');
+    expect(reopened.actualClearanceDate).toBeNull();
+    expect(reopened.clearedJournalId).toBeNull();
+  });
+
+  it('reopens a cleared cheque and reverses its clearance journal', async () => {
+    const id = await fx.cheque.recordReceivedCheque({
+      chartId: fx.agentHeadId,
+      chequeNumber: 'REOPEN-J',
+      amount: 75,
+      receivedDate: '2026-01-01',
+      allocations: [{ accountId: fx.shopId, amount: 75 }],
+    });
+    const cleared = await fx.cheque.clearCheque({
+      chequeId: id,
+      bankAccountId: fx.bankId,
+      actualClearanceDate: '2026-01-12',
+      postJournal: true,
+    });
+    const journalId = cleared.clearedJournalId!;
+    const reopened = await fx.cheque.reopenCheque(id);
+    expect(reopened.status).toBe('pending');
+    expect(reopened.clearedJournalId).toBeNull();
+    expect(reopened.actualClearanceDate).toBeNull();
+
+    const reversed = fx.db
+      .prepare(
+        `SELECT EXISTS(SELECT 1 FROM journal rev WHERE rev.reversesJournalUuid = j.uuid) AS reversed
+         FROM journal j WHERE j.id = ?`,
+      )
+      .get(journalId) as { reversed: number };
+    expect(reversed.reversed).toBe(1);
+  });
+
+  it('reopens a bounced cheque and keeps bounce history', async () => {
+    const id = await fx.cheque.recordReceivedCheque({
+      chartId: fx.agentHeadId,
+      chequeNumber: 'REOPEN-B',
+      amount: 30,
+      receivedDate: '2026-01-01',
+    });
+    await fx.cheque.markBounced(id, '2026-01-05', 'nsf');
+    const reopened = await fx.cheque.reopenCheque(id);
+    expect(reopened.status).toBe('pending');
+    expect(reopened.bounces).toHaveLength(1);
+    expect(reopened.bounces?.[0].notes).toBe('nsf');
+  });
 });
