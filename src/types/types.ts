@@ -1080,6 +1080,17 @@ export interface UpdateChequeInput {
   notes?: string | null;
 }
 
+/** pending allocation overlay for account reports (status=pending only) */
+export interface PendingChequeHeldByAccount {
+  accountId: number;
+  /** sum of allocation amounts > 0 */
+  heldAmount: number;
+  /** distinct pending cheques with amount > 0 on this account */
+  chequeCount: number;
+  /** distinct pending cheques tagged here with amount 0 (TBD) */
+  unspecifiedCount: number;
+}
+
 // ==========================================
 // Tour collection commission base (migration 057 cheques + journals)
 // ==========================================

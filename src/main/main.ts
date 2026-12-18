@@ -1541,6 +1541,16 @@ app
       async (_, filters?: { chartId?: number; tourId?: number }) =>
         chequeService.getUnresolvedCheques(filters),
     );
+    ipcMain.handle(
+      'cheque:pendingHeldByAccountIds',
+      (_, accountIds: number[]) =>
+        chequeService.getPendingChequeHeldByAccountIds(accountIds),
+    );
+    ipcMain.handle(
+      'cheque:listPendingForAccountIds',
+      (_, accountIds: number[]) =>
+        chequeService.listPendingChequesForAccountIds(accountIds),
+    );
 
     ipcMain.handle('dev:setCpuThrottle', async (_, rate: number) => {
       if (!mainWindow) return false;

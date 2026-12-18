@@ -413,4 +413,77 @@ describe('ChequeService', () => {
     expect(reopened.bounces).toHaveLength(1);
     expect(reopened.bounces?.[0].notes).toBe('nsf');
   });
+
+  it('aggregates pending held by account and ignores cleared/unallocated', async () => {
+    const shopB = Number(
+      fx.db
+        .prepare(`INSERT INTO account (chartId, name, code) VALUES (?, ?, ?)`)
+        .run(fx.agentHeadId, 'Shop-T', 'Shop-T').lastInsertRowid,
+    );
+
+    await fx.cheque.recordReceivedCheque({
+      chartId: fx.agentHeadId,
+      chequeNumber: 'HELD-1',
+      amount: 100,
+      receivedDate: '2026-01-01',
+      allocations: [{ accountId: fx.shopId, amount: 60 }],
+    });
+    await fx.cheque.recordReceivedCheque({
+      chartId: fx.agentHeadId,
+      chequeNumber: 'HELD-2',
+      amount: 50,
+      receivedDate: '2026-01-01',
+      allocations: [{ accountId: shopB, amount: 50 }],
+    });
+    await fx.cheque.recordReceivedCheque({
+      chartId: fx.agentHeadId,
+      chequeNumber: 'HELD-0',
+      amount: 80,
+      receivedDate: '2026-01-01',
+      allocations: [{ accountId: fx.shopId }],
+    });
+    const clearedId = await fx.cheque.recordReceivedCheque({
+      chartId: fx.agentHeadId,
+      chequeNumber: 'HELD-CLR',
+      amount: 20,
+      receivedDate: '2026-01-01',
+      allocations: [{ accountId: fx.shopId, amount: 20 }],
+    });
+    await fx.cheque.clearCheque({
+      chequeId: clearedId,
+      actualClearanceDate: '2026-01-10',
+    });
+    await fx.cheque.recordReceivedCheque({
+      chartId: fx.agentHeadId,
+      chequeNumber: 'HELD-NONE',
+      amount: 15,
+      receivedDate: '2026-01-01',
+    });
+
+    const held = await fx.cheque.getPendingChequeHeldByAccountIds([
+      fx.shopId,
+      shopB,
+      99999,
+    ]);
+    const byId = new Map(held.map((h) => [h.accountId, h]));
+    expect(byId.get(fx.shopId)).toEqual({
+      accountId: fx.shopId,
+      heldAmount: 60,
+      chequeCount: 1,
+      unspecifiedCount: 1,
+    });
+    expect(byId.get(shopB)).toEqual({
+      accountId: shopB,
+      heldAmount: 50,
+      chequeCount: 1,
+      unspecifiedCount: 0,
+    });
+    expect(byId.has(99999)).toBe(false);
+
+    const listed = await fx.cheque.listPendingChequesForAccountIds([fx.shopId]);
+    expect(listed.map((c) => c.chequeNumber).sort()).toEqual([
+      'HELD-0',
+      'HELD-1',
+    ]);
+  });
 });
