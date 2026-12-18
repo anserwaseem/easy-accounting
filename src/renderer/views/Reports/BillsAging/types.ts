@@ -10,6 +10,10 @@ export interface BillItem {
   /** posted invoice, when this bill came from one */
   invoiceId?: number;
   billDate: string;
+  /** tier-level amounts when split invoices are collapsed in Combined mode */
+  tierBreakdown?: string;
+  /** source discounts used by the discount filter for collapsed invoices */
+  tierDiscounts?: number[];
   billAmount: number;
   receipts: BillReceipt[];
   finalBalance: number;
@@ -37,6 +41,10 @@ export interface BillsAgingAccount {
   phone2?: string;
   /** agent head the account lives under; shown in the all-parties scope */
   headName?: string;
+  /** source accounts represented by a Combined family section */
+  memberAccountIds?: number[];
+  /** typed account labels shown under a Combined family heading */
+  memberTierLabels?: string[];
   bills: BillItem[];
   unallocatedReceipts: UnallocatedReceipt[];
   totalBillAmount: number;
@@ -62,6 +70,7 @@ export interface BillsAgingRow {
   billNumber: string;
   billDate: string;
   billPercentage: number | string;
+  tierBreakdown?: string;
   balance: number;
   sortKey?: string;
   daysStatus?: {

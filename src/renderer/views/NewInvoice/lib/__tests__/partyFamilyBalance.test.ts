@@ -56,6 +56,35 @@ describe('partyFamilyBalance', () => {
       ).toEqual([20, 21]);
     });
 
+    it('matches a typed account to its base code before a shared name', () => {
+      const otherParty = {
+        id: 31,
+        name: 'Shared Name',
+        code: 'OTHER',
+        chartId: 1,
+      };
+      const codeMatchedBase = {
+        id: 32,
+        name: 'Different Name',
+        code: 'ACME',
+        chartId: 1,
+      };
+      const typed = {
+        id: 33,
+        name: 'Shared Name-T',
+        code: 'ACME-T',
+        chartId: 1,
+      };
+
+      expect(
+        getPartyFamilyAccountIds(
+          typed.id,
+          [otherParty, codeMatchedBase, typed],
+          ['T'],
+        ).sort((a, b) => a - b),
+      ).toEqual([32, 33]);
+    });
+
     it('returns only itself for an untyped party with no code siblings', () => {
       const solo = { id: 30, name: 'Solo', code: 'SOLO', chartId: 1 };
       expect(

@@ -65,7 +65,7 @@ jest.mock('renderer/lib/reportExport', () => ({
 
 // component under test (after mocks)
 
-import BillsAgingPage from '../index';
+import BillsAgingPage, { buildBillsAgingExportPayload } from '../index';
 
 const DUP_ACCOUNT_A = {
   id: 2001,
@@ -83,6 +83,10 @@ const DUP_ACCOUNT_B = {
 
 const setupElectron = (): void => {
   (window as any).electron = {
+    store: {
+      get: jest.fn(() => undefined),
+      set: jest.fn(),
+    },
     getCharts: jest.fn(async () => [
       { id: 10, name: HEAD, parentId: 2 },
       { id: 11, name: OTHER_HEAD, parentId: 2 },
@@ -111,6 +115,74 @@ describe('BillsAgingPage customer-first filters', () => {
     expect(screen.getAllByTestId('head-select')[0]).toHaveAttribute(
       'data-value',
       ALL_PARTIES_HEAD,
+    );
+  });
+
+  it('switches to Combined mode and persists the report setting', async () => {
+    render(<BillsAgingPage />);
+    await screen.findByText('Bills Aging');
+
+    await act(async () => {
+      screen.getByRole('button', { name: 'Combined' }).click();
+    });
+
+    expect(
+      await screen.findByRole('heading', { name: 'Combined Bills Aging' }),
+    ).toBeInTheDocument();
+    expect(window.electron.store.set).toHaveBeenCalledWith(
+      'reports.billsAging.filters',
+      { familyMode: true },
+    );
+  });
+
+  it('exports Combined titles and tier breakdowns', () => {
+    const payload = buildBillsAgingExportPayload(
+      {
+        headName: 'All parties',
+        asOfDate: '2026-06-01',
+        accounts: [
+          {
+            accountId: 1,
+            accountName: 'Customer',
+            accountCode: 'CUSTOMER',
+            bills: [
+              {
+                billNumber: '410',
+                billPercentage: '-',
+                billDate: '2026-01-01',
+                tierBreakdown: '20% — 100\nT · 28% — 200',
+                billAmount: 300,
+                receipts: [],
+                finalBalance: 300,
+                daysStatus: {
+                  isFullyPaid: false,
+                  days: 151,
+                  months: 5,
+                  remainingDays: 0,
+                },
+              },
+            ],
+            unallocatedReceipts: [],
+            totalBillAmount: 300,
+            totalReceived: 0,
+            totalOutstanding: 300,
+            totalUnallocated: 0,
+          },
+        ],
+      },
+      false,
+      false,
+      ALL_PARTIES_HEAD,
+      new Date('2026-01-01T00:00:00.000Z'),
+      new Date('2026-06-01T00:00:00.000Z'),
+      new Set(['accountCode', 'billNumber', 'tierBreakdown', 'balance']),
+      true,
+    );
+
+    expect(payload.title).toBe('Combined Bills Aging');
+    expect(payload.rows[0].tierBreakdown).toBe('20% — 100\nT · 28% — 200');
+    expect(payload.columns.map((column) => column.key)).toContain(
+      'tierBreakdown',
     );
   });
 

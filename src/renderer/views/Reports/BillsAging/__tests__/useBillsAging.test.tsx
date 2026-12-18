@@ -39,6 +39,10 @@ const setupElectron = (
   overrides: Partial<Record<string, unknown>> = {},
 ): void => {
   (window as any).electron = {
+    store: {
+      get: jest.fn(() => undefined),
+      set: jest.fn(),
+    },
     getCharts: jest.fn(async () => [
       { id: 10, name: HEAD, parentId: 2 },
       { id: 11, name: OTHER_HEAD, parentId: 2 },
@@ -284,6 +288,55 @@ describe('useBillsAging all-parties scope', () => {
 
     expect(result.current.selectedCustomerIds).toEqual([]);
     expect(result.current.isAllParties).toBe(false);
+  });
+});
+
+describe('useBillsAging family mode', () => {
+  beforeEach(() => {
+    setupElectron({
+      getAccounts: jest.fn(async () => [
+        {
+          id: 3001,
+          name: 'FAMILY CUSTOMER',
+          code: 'FAMILY',
+          headName: HEAD,
+        },
+        {
+          id: 3002,
+          name: 'FAMILY CUSTOMER - T',
+          code: 'FAMILY-T',
+          headName: HEAD,
+        },
+      ]),
+      getItemTypes: jest.fn(async () => [{ id: 1, name: 'T' }]),
+      getLedgerBalancesForAccountIdsAsOfDate: jest.fn(async () => ({
+        3001: { balance: 1000, balanceType: 'Dr' },
+        3002: { balance: 2000, balanceType: 'Dr' },
+      })),
+      getLedgerRangeForAccountIds: jest.fn(async () => ({})),
+    });
+  });
+
+  it('persists Combined mode and expands a selected member to its family', async () => {
+    const result = await renderAllParties();
+
+    await act(async () => {
+      result.current.handleFamilyModeChange(true);
+      result.current.handleCustomerFilterChange([3002]);
+    });
+    await flushMicrotasks();
+    await flushMicrotasks();
+
+    expect(result.current.familyMode).toBe(true);
+    expect(result.current.selectedCustomerIds).toEqual([3002]);
+    expect(result.current.expandedSelectedCustomerIds).toEqual([3001, 3002]);
+    expect(
+      result.current.billsAging.accounts.map((account) => account.accountId),
+    ).toEqual([3001, 3002]);
+    expect(window.electron.store.set).toHaveBeenCalledWith(
+      'reports.billsAging.filters',
+      { familyMode: true },
+    );
   });
 });
 

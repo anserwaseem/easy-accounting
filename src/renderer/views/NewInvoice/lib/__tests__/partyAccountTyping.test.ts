@@ -99,6 +99,34 @@ describe('partyAccountTyping', () => {
       ).toEqual(base);
     });
 
+    it('matches typed accounts by code before a shared display name', () => {
+      const sameNameOtherParty = {
+        id: 11,
+        name: 'Acme',
+        code: 'OTHER',
+        chartId: 1,
+      };
+      const codeMatchedBase = {
+        id: 12,
+        name: 'Different Display Name',
+        code: 'AC',
+        chartId: 1,
+      };
+      const context = buildPartyTypingContext(
+        [sameNameOtherParty, codeMatchedBase, typed],
+        ['TT'],
+      );
+
+      expect(
+        findBasePartyRowForSingleAccountId(
+          typed.id,
+          [sameNameOtherParty, codeMatchedBase],
+          [sameNameOtherParty, codeMatchedBase, typed],
+          context,
+        ),
+      ).toEqual(codeMatchedBase);
+    });
+
     it('returns undefined when id unknown', () => {
       expect(
         findBasePartyRowForSingleAccountId(999, [base], [base], ctx),
