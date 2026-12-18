@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useCallback } from 'react';
+import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import { format } from 'date-fns';
 import { uniq } from 'lodash';
 import { Button } from 'renderer/shad/ui/button';
@@ -13,12 +13,14 @@ import {
   saveIncludeCheques,
   usePendingChequeHeldOverlay,
 } from '@/renderer/hooks/usePendingChequeHeldOverlay';
+import type { Cheque } from '@/types';
 import type {
   BillsAgingAccount,
   BillItem,
   BillsAging,
   BillsAgingRow,
 } from './types';
+import { applyPendingChequesToAccounts } from './applyPendingChequesToAging';
 import {
   Select,
   SelectContent,
@@ -574,6 +576,58 @@ const BillsAgingPage = () => {
   );
   const visibleBillsAgingColumns = columnVisibility.included;
 
+  // head tags (screen + print) only earn their place when the selection spans
+  // more than one head; a single-head selection reads simpler without them
+  const selectionSpansHeads = useMemo(
+    () =>
+      isAllParties &&
+      new Set(visibleAccounts.map((acc) => acc.headName || 'Other')).size > 1,
+    [isAllParties, visibleAccounts],
+  );
+
+  const overlayAccountIds = useMemo(
+    () =>
+      uniq(
+        visibleAccounts.flatMap((acc) =>
+          acc.memberAccountIds?.length ? acc.memberAccountIds : [acc.accountId],
+        ),
+      ),
+    [visibleAccounts],
+  );
+  const { heldFor } = usePendingChequeHeldOverlay(
+    overlayAccountIds,
+    includeCheques,
+  );
+  const [pendingCheques, setPendingCheques] = useState<Cheque[]>([]);
+  useEffect(() => {
+    // load pending cheques for FIFO Received columns when overlay is on
+    if (!includeCheques || overlayAccountIds.length === 0) {
+      setPendingCheques([]);
+      return undefined;
+    }
+    let cancelled = false;
+    window.electron
+      .listPendingChequesForAccountIds(overlayAccountIds)
+      .then((rows) => {
+        if (!cancelled) setPendingCheques(rows ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setPendingCheques([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [includeCheques, overlayAccountIds]);
+
+  // cash aging + optional due-date FIFO cheque steps under Received
+  const displayAccounts = useMemo(
+    () =>
+      includeCheques
+        ? applyPendingChequesToAccounts(visibleAccounts, pendingCheques)
+        : visibleAccounts,
+    [includeCheques, visibleAccounts, pendingCheques],
+  );
+
   const canExport = !isLoading && visibleAccounts.length > 0;
 
   const handleExportExcel = useCallback(() => {
@@ -581,7 +635,7 @@ const BillsAgingPage = () => {
       const payload = buildBillsAgingExportPayload(
         {
           ...billsAging,
-          accounts: visibleAccounts,
+          accounts: displayAccounts,
         },
         hideZeroRows,
         hideStatus,
@@ -607,7 +661,7 @@ const BillsAgingPage = () => {
     }
   }, [
     billsAging,
-    visibleAccounts,
+    displayAccounts,
     hideZeroRows,
     hideStatus,
     selectedHead,
@@ -617,28 +671,6 @@ const BillsAgingPage = () => {
     familyMode,
   ]);
 
-  // head tags (screen + print) only earn their place when the selection spans
-  // more than one head; a single-head selection reads simpler without them
-  const selectionSpansHeads = useMemo(
-    () =>
-      isAllParties &&
-      new Set(visibleAccounts.map((acc) => acc.headName || 'Other')).size > 1,
-    [isAllParties, visibleAccounts],
-  );
-
-  const overlayAccountIds = useMemo(
-    () =>
-      uniq(
-        visibleAccounts.flatMap((acc) =>
-          acc.memberAccountIds?.length ? acc.memberAccountIds : [acc.accountId],
-        ),
-      ),
-    [visibleAccounts],
-  );
-  const { heldFor } = usePendingChequeHeldOverlay(
-    overlayAccountIds,
-    includeCheques,
-  );
   const heldForAccount = useCallback(
     (account: BillsAgingAccount) =>
       heldFor(
@@ -654,7 +686,7 @@ const BillsAgingPage = () => {
     () => ({
       billsAging: {
         ...billsAging,
-        accounts: visibleAccounts,
+        accounts: displayAccounts,
       },
       hideZeroRows,
       hideStatus,
@@ -666,7 +698,7 @@ const BillsAgingPage = () => {
     }),
     [
       billsAging,
-      visibleAccounts,
+      displayAccounts,
       hideZeroRows,
       hideStatus,
       isAllParties,

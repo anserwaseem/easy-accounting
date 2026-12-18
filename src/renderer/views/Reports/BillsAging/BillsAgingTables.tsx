@@ -28,7 +28,7 @@ import {
 import { formatDisplayDate } from '@/lib/displayDate';
 import { DateCell } from '@/renderer/components/common/DateCell';
 import { useIsMobile } from '@/renderer/hooks/useIsMobile';
-import type { BillsAging, BillsAgingAccount } from './types';
+import type { BillReceipt, BillsAging, BillsAgingAccount } from './types';
 
 interface BillsAgingTablesProps {
   billsAging: BillsAging;
@@ -40,6 +40,32 @@ interface BillsAgingTablesProps {
   includeCheques?: boolean;
   heldForAccount?: (account: BillsAgingAccount) => PendingChequeHeldByAccount;
 }
+
+const receiptDateLabel = (receipt: BillReceipt): string => {
+  if (!receipt.receivedDate) return receipt.kind === 'cheque' ? 'No due' : '';
+  try {
+    return format(new Date(receipt.receivedDate), 'MMM dd');
+  } catch {
+    return receipt.receivedDate;
+  }
+};
+
+/** cash receipt or pending-cheque FIFO step under Received */
+const ReceiptAmountCell: FC<{ receipt: BillReceipt }> = ({ receipt }) => (
+  <>
+    <div className="text-xs text-muted-foreground">
+      {receiptDateLabel(receipt)}
+      {receipt.kind === 'cheque' ? (
+        <span className="ml-1">Chq#{receipt.chequeNumber?.trim() || '—'}</span>
+      ) : null}
+    </div>
+    <div>
+      {getFormattedCurrencyInt(receipt.receivedAmount, {
+        withoutCurrency: true,
+      })}
+    </div>
+  </>
+);
 
 const chargeHitsAccount = (
   invoice: InvoiceView,
@@ -382,20 +408,7 @@ const AccountCard: FC<AccountCardProps> = React.memo(
                               </dt>
                               <dd className="text-right text-sm tabular-nums">
                                 {receipt ? (
-                                  <>
-                                    <div className="text-xs text-muted-foreground">
-                                      {format(
-                                        new Date(receipt.receivedDate),
-                                        'MMM dd',
-                                      )}
-                                    </div>
-                                    <div>
-                                      {getFormattedCurrencyInt(
-                                        receipt.receivedAmount,
-                                        { withoutCurrency: true },
-                                      )}
-                                    </div>
-                                  </>
+                                  <ReceiptAmountCell receipt={receipt} />
                                 ) : (
                                   '-'
                                 )}
@@ -532,20 +545,7 @@ const AccountCard: FC<AccountCardProps> = React.memo(
                               <React.Fragment key={`receipt-cell-${i}`}>
                                 <TableCell className="text-right align-bottom">
                                   {receipt ? (
-                                    <>
-                                      <div className="text-xs text-muted-foreground">
-                                        {format(
-                                          new Date(receipt.receivedDate),
-                                          'MMM dd',
-                                        )}
-                                      </div>
-                                      <div>
-                                        {getFormattedCurrencyInt(
-                                          receipt.receivedAmount,
-                                          { withoutCurrency: true },
-                                        )}
-                                      </div>
-                                    </>
+                                    <ReceiptAmountCell receipt={receipt} />
                                   ) : (
                                     '-'
                                   )}
@@ -625,6 +625,32 @@ const AccountCard: FC<AccountCardProps> = React.memo(
             </div>
           </div>
         )}
+
+        {includeCheques && (account.unallocatedCheques?.length ?? 0) > 0 ? (
+          <div className="mt-4 p-3 bg-muted rounded-lg">
+            <h4 className="font-medium text-sm mb-2">Unallocated Cheques</h4>
+            <div className="space-y-1">
+              {account.unallocatedCheques!.map((cheque) => (
+                <div
+                  key={`${account.accountId}-unallocated-chq-${cheque.chequeNumber}-${cheque.dueDate}-${cheque.amount}`}
+                  className="flex justify-between text-sm"
+                >
+                  <span>
+                    Chq#{cheque.chequeNumber}
+                    {cheque.dueDate
+                      ? ` · due ${formatDisplayDate(cheque.dueDate)}`
+                      : ''}
+                  </span>
+                  <span>
+                    {getFormattedCurrencyInt(cheque.amount, {
+                      withoutCurrency: true,
+                    })}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
       </div>
     );
   },

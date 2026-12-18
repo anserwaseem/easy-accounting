@@ -74,6 +74,22 @@ export const buildBillsAgingRows = (
         }-unallocated-${receipt.receivedDate}`,
       });
     });
+
+    // leftover pending cheques after FIFO onto bills
+    (account.unallocatedCheques ?? []).forEach((cheque) => {
+      allRows.push({
+        accountCode: account.accountCode,
+        accountName: account.accountName,
+        headName: account.headName,
+        billNumber: `Unallocated Chq#${cheque.chequeNumber}`,
+        billDate: cheque.dueDate || '-',
+        billPercentage: '-',
+        balance: -cheque.amount,
+        sortKey: `${
+          account.accountCode?.toString()?.trim() || ''
+        }-unallocated-chq-${cheque.chequeNumber}-${cheque.dueDate}`,
+      });
+    });
   });
 
   return allRows;

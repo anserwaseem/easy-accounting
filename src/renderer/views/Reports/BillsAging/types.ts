@@ -2,6 +2,9 @@ export interface BillReceipt {
   receivedDate: string;
   receivedAmount: number;
   balance: number;
+  /** cash ledger receipt vs pending-cheque overlay step */
+  kind?: 'cash' | 'cheque';
+  chequeNumber?: string;
 }
 
 export interface BillItem {
@@ -33,6 +36,13 @@ export interface UnallocatedReceipt {
   receivedAmount: number;
 }
 
+/** pending cheque amount left after FIFO onto open bills */
+export interface UnallocatedCheque {
+  dueDate: string;
+  amount: number;
+  chequeNumber: string;
+}
+
 export interface BillsAgingAccount {
   accountId: number;
   accountName: string;
@@ -47,6 +57,8 @@ export interface BillsAgingAccount {
   memberTierLabels?: string[];
   bills: BillItem[];
   unallocatedReceipts: UnallocatedReceipt[];
+  /** set when Include cheques FIFO leaves leftover custody */
+  unallocatedCheques?: UnallocatedCheque[];
   totalBillAmount: number;
   totalReceived: number;
   totalOutstanding: number;
