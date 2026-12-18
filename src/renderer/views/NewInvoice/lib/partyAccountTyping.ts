@@ -109,7 +109,7 @@ export function getHeaderTypedSuffixFromCode(
   return { headerIsTyped: true, headerSuffix: trim(suffix) };
 }
 
-/** maps a header account id to the base party row used for split-by-type resolution (name/code lookups) */
+/** maps typed accounts by base code, falling back to name for name-only tiers */
 export function findBasePartyRowForSingleAccountId<
   T extends PartyLikeForTyping,
 >(
@@ -129,18 +129,21 @@ export function findBasePartyRowForSingleAccountId<
   const baseNameLower = baseName.toLowerCase();
   const baseCodeLower = baseCode.toLowerCase();
 
-  const byName = baseParties.find(
-    (p) => trim(p.name ?? '').toLowerCase() === baseNameLower,
-  );
-  if (byName) return byName;
-
   if (baseCodeLower.length > 0) {
-    return baseParties.find(
+    const byCode = baseParties.find(
       (p) => toLowerTrim(String(p.code ?? '')) === baseCodeLower,
     );
+    if (byCode) return byCode;
+
+    const { suffix: codeSuffix } = splitPartyCode(String(acc.code ?? ''));
+    if (ctx.itemTypeSuffixesLower.has(codeSuffix.toLowerCase())) {
+      return undefined;
+    }
   }
 
-  return undefined;
+  return baseParties.find(
+    (p) => trim(p.name ?? '').toLowerCase() === baseNameLower,
+  );
 }
 
 /**

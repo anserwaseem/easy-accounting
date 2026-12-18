@@ -66,6 +66,48 @@ describe('combineFamilyAging', () => {
     ]);
   });
 
+  it('does not count a typed account twice when base codes are duplicated', () => {
+    const accounts = [
+      account({
+        accountId: 1,
+        accountName: 'First Customer',
+        accountCode: 'DUPLICATE',
+        bills: [bill({ billNumber: '1', billAmount: 100 })],
+      }),
+      account({
+        accountId: 2,
+        accountName: 'Second Customer',
+        accountCode: 'DUPLICATE',
+        bills: [bill({ billNumber: '2', billAmount: 200 })],
+      }),
+      account({
+        accountId: 3,
+        accountName: 'Typed Customer',
+        accountCode: 'DUPLICATE-T',
+        bills: [bill({ billNumber: '3', billAmount: 300 })],
+      }),
+    ];
+
+    const combined = combineFamilyAging(
+      accounts,
+      ['T'],
+      new Date('2026-06-01T00:00:00.000Z'),
+    );
+    const singleTotal = accounts.reduce(
+      (total, item) => total + item.totalOutstanding - item.totalUnallocated,
+      0,
+    );
+    const combinedTotal = combined.reduce(
+      (total, item) => total + item.totalOutstanding - item.totalUnallocated,
+      0,
+    );
+
+    expect(combinedTotal).toBe(singleTotal);
+    expect(
+      combined.flatMap((item) => item.memberAccountIds ?? []).filter((id) => id === 3),
+    ).toHaveLength(1);
+  });
+
   it('groups split invoices and applies family receipts FIFO across account tiers', () => {
     const accounts = [
       account({
@@ -139,6 +181,15 @@ describe('combineFamilyAging', () => {
       ['T', 'TT'],
       new Date('2026-06-01T00:00:00.000Z'),
     );
+    const singleNetTotal = accounts.reduce(
+      (total, item) => total + item.totalOutstanding - item.totalUnallocated,
+      0,
+    );
+    const combinedNetTotal = combined.reduce(
+      (total, item) => total + item.totalOutstanding - item.totalUnallocated,
+      0,
+    );
+    expect(combinedNetTotal).toBe(singleNetTotal);
 
     expect(combined).toHaveLength(1);
     const family = combined[0];

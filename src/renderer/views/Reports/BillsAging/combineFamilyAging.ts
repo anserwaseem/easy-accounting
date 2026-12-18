@@ -186,8 +186,10 @@ export const combineFamilyAging = (
       sameHeadIdentities,
       itemTypeNames,
     );
-    const members = accounts.filter((account) =>
-      familyIds.includes(account.accountId),
+    const members = accounts.filter(
+      (account) =>
+        remainingIds.has(account.accountId) &&
+        familyIds.includes(account.accountId),
     );
     members.forEach((account) => remainingIds.delete(account.accountId));
 
@@ -286,17 +288,17 @@ export const combineFamilyAging = (
     );
     combined.push({
       ...base,
-      memberAccountIds: familyIds,
-      memberTierLabels: familyIdentities
-        .filter((account) => account.id !== base.accountId)
+      memberAccountIds: members.map((account) => account.accountId),
+      memberTierLabels: members
+        .filter((account) => account.accountId !== base.accountId)
         .map((account) => {
           const suffix = getHeaderTypedSuffixFromCode(
-            { code: account.code },
+            { code: account.accountCode },
             typingContext,
           );
           return suffix.headerIsTyped
             ? suffix.headerSuffix
-            : String(account.code ?? account.name);
+            : String(account.accountCode ?? account.accountName);
         }),
       bills: allocation.bills,
       unallocatedReceipts: allocation.unallocatedReceipts,
