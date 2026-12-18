@@ -1,5 +1,6 @@
 import React, { useMemo, useState, useCallback } from 'react';
 import { format } from 'date-fns';
+import { uniq } from 'lodash';
 import { Button } from 'renderer/shad/ui/button';
 import { Download, Printer, SlidersHorizontal, RefreshCw } from 'lucide-react';
 import {
@@ -7,6 +8,17 @@ import {
   getFixedNumber,
   formatDaysDuration,
 } from 'renderer/lib/utils';
+import {
+  loadIncludeCheques,
+  saveIncludeCheques,
+  usePendingChequeHeldOverlay,
+} from '@/renderer/hooks/usePendingChequeHeldOverlay';
+import type {
+  BillsAgingAccount,
+  BillItem,
+  BillsAging,
+  BillsAgingRow,
+} from './types';
 import {
   Select,
   SelectContent,
@@ -71,7 +83,6 @@ import {
 import { printBillsAgingIframe } from './printBillsAging';
 import { withBillsSubset } from './accountTotals';
 import { combineFamilyAging } from './combineFamilyAging';
-import type { BillItem, BillsAging, BillsAgingRow } from './types';
 
 type BillsAgingExportRow = {
   accountCode?: number | string;
@@ -264,6 +275,9 @@ const BillsAgingPage = () => {
   const [hideStatus, setHideStatus] = useState(false);
   const [hideNonPositiveOutstanding, setHideNonPositiveOutstanding] =
     useState(false);
+  const [includeCheques, setIncludeCheques] = useState(() =>
+    loadIncludeCheques('billsAging'),
+  );
   const [filtersOpen, setFiltersOpen] = useState(false);
   // The phone's filter sheet: the same controls as the inline toolbar,
   // in a sheet that can be dismissed with a swipe.
@@ -362,6 +376,7 @@ const BillsAgingPage = () => {
     (hideZeroRows ? 1 : 0) +
     (hideStatus ? 1 : 0) +
     (hideNonPositiveOutstanding ? 1 : 0) +
+    (includeCheques ? 1 : 0) +
     (selectedCustomerIds.length > 0 ? 1 : 0) +
     (!familyMode && accountTypeFilter !== 'all' ? 1 : 0) +
     (agePreset !== 'all' ? 1 : 0) +
@@ -611,6 +626,30 @@ const BillsAgingPage = () => {
     [isAllParties, visibleAccounts],
   );
 
+  const overlayAccountIds = useMemo(
+    () =>
+      uniq(
+        visibleAccounts.flatMap((acc) =>
+          acc.memberAccountIds?.length ? acc.memberAccountIds : [acc.accountId],
+        ),
+      ),
+    [visibleAccounts],
+  );
+  const { heldFor } = usePendingChequeHeldOverlay(
+    overlayAccountIds,
+    includeCheques,
+  );
+  const heldForAccount = useCallback(
+    (account: BillsAgingAccount) =>
+      heldFor(
+        account.memberAccountIds?.length
+          ? account.memberAccountIds
+          : [account.accountId],
+        account.accountId,
+      ),
+    [heldFor],
+  );
+
   const tableProps = useMemo(
     () => ({
       billsAging: {
@@ -622,8 +661,18 @@ const BillsAgingPage = () => {
       // on screen the head is always useful context under All parties;
       // print/export apply the spans-more-than-one-head rule instead
       showHeadNames: isAllParties,
+      includeCheques,
+      heldForAccount,
     }),
-    [billsAging, visibleAccounts, hideZeroRows, hideStatus, isAllParties],
+    [
+      billsAging,
+      visibleAccounts,
+      hideZeroRows,
+      hideStatus,
+      isAllParties,
+      includeCheques,
+      heldForAccount,
+    ],
   );
 
   // all-parties scope: outstanding per agent head, shown when the current
@@ -646,6 +695,12 @@ const BillsAgingPage = () => {
     (sum, acc) => sum + (acc.totalOutstanding - acc.totalUnallocated),
     0,
   );
+  const totalChequesHeld = includeCheques
+    ? visibleAccounts.reduce(
+        (sum, acc) => sum + heldForAccount(acc).heldAmount,
+        0,
+      )
+    : 0;
   const totalColor =
     getFixedNumber(
       visibleAccounts.reduce(
@@ -719,17 +774,44 @@ const BillsAgingPage = () => {
                 // The label sat beside the figure and took the room the
                 // figure needed, so the total was cut off. It is now
                 // its own line above it.
-                <div className="flex min-w-0 flex-col rounded-lg border bg-card/80 px-2.5 py-1.5">
-                  <span className="text-[10px] font-semibold leading-tight tracking-normal text-muted-foreground">
-                    Total outstanding
-                  </span>
-                  <span
-                    className={`mt-0.5 text-[15px] font-semibold leading-tight tabular-nums ${totalColor}`}
-                  >
-                    {getFormattedCurrencyInt(totalOutstanding, {
-                      withoutCurrency: true,
-                    })}
-                  </span>
+                <div className="flex min-w-0 flex-wrap items-stretch gap-2">
+                  <div className="flex min-w-0 flex-col rounded-lg border bg-card/80 px-2.5 py-1.5">
+                    <span className="text-[10px] font-semibold leading-tight tracking-normal text-muted-foreground">
+                      Total outstanding
+                    </span>
+                    <span
+                      className={`mt-0.5 text-[15px] font-semibold leading-tight tabular-nums ${totalColor}`}
+                    >
+                      {getFormattedCurrencyInt(totalOutstanding, {
+                        withoutCurrency: true,
+                      })}
+                    </span>
+                  </div>
+                  {includeCheques ? (
+                    <>
+                      <div className="flex min-w-0 flex-col rounded-lg border bg-card/80 px-2.5 py-1.5">
+                        <span className="text-[10px] font-semibold leading-tight tracking-normal text-muted-foreground">
+                          Cheques held
+                        </span>
+                        <span className="mt-0.5 text-[15px] font-semibold leading-tight tabular-nums">
+                          {getFormattedCurrencyInt(totalChequesHeld, {
+                            withoutCurrency: true,
+                          })}
+                        </span>
+                      </div>
+                      <div className="flex min-w-0 flex-col rounded-lg border bg-card/80 px-2.5 py-1.5">
+                        <span className="text-[10px] font-semibold leading-tight tracking-normal text-muted-foreground">
+                          Net after cheques
+                        </span>
+                        <span className="mt-0.5 text-[15px] font-semibold leading-tight tabular-nums">
+                          {getFormattedCurrencyInt(
+                            totalOutstanding - totalChequesHeld,
+                            { withoutCurrency: true },
+                          )}
+                        </span>
+                      </div>
+                    </>
+                  ) : null}
                 </div>
               )}
 
@@ -830,6 +912,23 @@ const BillsAgingPage = () => {
                         className="font-medium cursor-pointer"
                       >
                         Hide all
+                      </Label>
+                    </div>
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <Checkbox
+                        id="toggle-include-cheques"
+                        checked={includeCheques}
+                        onCheckedChange={(v) => {
+                          const next = Boolean(v);
+                          setIncludeCheques(next);
+                          saveIncludeCheques('billsAging', next);
+                        }}
+                      />
+                      <Label
+                        htmlFor="toggle-include-cheques"
+                        className="cursor-pointer"
+                      >
+                        Include cheques
                       </Label>
                     </div>
                     <Separator />
@@ -1068,6 +1167,23 @@ const BillsAgingPage = () => {
                           className="cursor-pointer"
                         >
                           Hide all
+                        </Label>
+                      </div>
+                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <Checkbox
+                          id="toggle-include-cheques-mobile"
+                          checked={includeCheques}
+                          onCheckedChange={(v) => {
+                            const next = Boolean(v);
+                            setIncludeCheques(next);
+                            saveIncludeCheques('billsAging', next);
+                          }}
+                        />
+                        <Label
+                          htmlFor="toggle-include-cheques-mobile"
+                          className="cursor-pointer"
+                        >
+                          Include cheques
                         </Label>
                       </div>
                       <div className="flex items-center gap-2 text-sm text-muted-foreground">

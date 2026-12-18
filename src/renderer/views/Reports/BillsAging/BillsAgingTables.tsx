@@ -1,7 +1,11 @@
 import React, { type FC, useMemo, useCallback, useState } from 'react';
 import { format } from 'date-fns';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import type { InvoiceItemView, InvoiceView } from '@/types';
+import type {
+  InvoiceItemView,
+  InvoiceView,
+  PendingChequeHeldByAccount,
+} from '@/types';
 import { formatJournalDiscountLabel } from '@/lib/journalDiscountLabel';
 import {
   chargedUnitPrice,
@@ -32,6 +36,9 @@ interface BillsAgingTablesProps {
   hideStatus?: boolean;
   /** all-parties scope: tag each account section with its agent head */
   showHeadNames?: boolean;
+  /** pending cheque custody overlay (does not change outstanding) */
+  includeCheques?: boolean;
+  heldForAccount?: (account: BillsAgingAccount) => PendingChequeHeldByAccount;
 }
 
 const chargeHitsAccount = (
@@ -161,6 +168,8 @@ interface AccountCardProps {
   hideZeroRows?: boolean;
   hideStatus?: boolean;
   showHeadNames?: boolean;
+  includeCheques?: boolean;
+  heldForAccount?: (account: BillsAgingAccount) => PendingChequeHeldByAccount;
 }
 
 const AccountCard: FC<AccountCardProps> = React.memo(
@@ -169,6 +178,8 @@ const AccountCard: FC<AccountCardProps> = React.memo(
     hideZeroRows = false,
     hideStatus = false,
     showHeadNames = false,
+    includeCheques = false,
+    heldForAccount,
   }: AccountCardProps) => {
     const isMobile = useIsMobile();
     const visibleBills = useMemo(() => {
@@ -222,6 +233,9 @@ const AccountCard: FC<AccountCardProps> = React.memo(
     const outstanding =
       account.totalOutstanding - (account.totalUnallocated || 0);
     const isPositive = getFixedNumber(outstanding, 0) > 0;
+    const chequeHeld = includeCheques ? heldForAccount?.(account) : undefined;
+    const heldAmount = chequeHeld?.heldAmount ?? 0;
+    const netAfterCheques = outstanding - heldAmount;
 
     return (
       <div className="border rounded-lg p-4 max-w-full overflow-hidden bg-card shadow-xs">
@@ -268,6 +282,29 @@ const AccountCard: FC<AccountCardProps> = React.memo(
                 withoutCurrency: true,
               })}
             </span>
+            {includeCheques ? (
+              <>
+                {' '}
+                | Cheques held:{' '}
+                <span className="font-medium tabular-nums text-foreground">
+                  {getFormattedCurrencyInt(heldAmount, {
+                    withoutCurrency: true,
+                  })}
+                </span>
+                {(chequeHeld?.unspecifiedCount ?? 0) > 0 ? (
+                  <span className="text-xs">
+                    {' '}
+                    ({chequeHeld!.unspecifiedCount} TBD)
+                  </span>
+                ) : null}{' '}
+                | Net after cheques:{' '}
+                <span className="font-medium tabular-nums text-foreground">
+                  {getFormattedCurrencyInt(netAfterCheques, {
+                    withoutCurrency: true,
+                  })}
+                </span>
+              </>
+            ) : null}
           </div>
         </div>
 
@@ -600,6 +637,8 @@ export const BillsAgingTables: FC<BillsAgingTablesProps> = React.memo(
     hideZeroRows = false,
     hideStatus = false,
     showHeadNames = false,
+    includeCheques = false,
+    heldForAccount,
   }: BillsAgingTablesProps) => {
     const { accounts } = billsAging;
 
@@ -612,10 +651,12 @@ export const BillsAgingTables: FC<BillsAgingTablesProps> = React.memo(
             hideZeroRows={hideZeroRows}
             hideStatus={hideStatus}
             showHeadNames={showHeadNames}
+            includeCheques={includeCheques}
+            heldForAccount={heldForAccount}
           />
         </div>
       ),
-      [hideZeroRows, hideStatus, showHeadNames],
+      [hideZeroRows, hideStatus, showHeadNames, includeCheques, heldForAccount],
     );
 
     if (accounts.length <= 10) {
@@ -628,6 +669,8 @@ export const BillsAgingTables: FC<BillsAgingTablesProps> = React.memo(
               hideZeroRows={hideZeroRows}
               hideStatus={hideStatus}
               showHeadNames={showHeadNames}
+              includeCheques={includeCheques}
+              heldForAccount={heldForAccount}
             />
           ))}
         </div>
