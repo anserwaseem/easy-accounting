@@ -1,7 +1,13 @@
 /* eslint-disable react/prop-types -- props typed via RecordChequeDialogProps */
 import { useEffect, useMemo, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
-import type { Account, Chart, RecordChequeInput } from '@/types';
+import type {
+  Account,
+  Chart,
+  Cheque,
+  RecordChequeInput,
+  UpdateChequeInput,
+} from '@/types';
 import {
   Dialog,
   DialogContent,
@@ -31,6 +37,8 @@ interface RecordChequeDialogProps {
   charts: Chart[];
   accounts: Account[];
   onSaved: () => void;
+  /** when set, dialog edits this cheque instead of recording a new one */
+  cheque?: Cheque | null;
 }
 
 const emptyAlloc = (): AllocDraft => ({
@@ -39,13 +47,25 @@ const emptyAlloc = (): AllocDraft => ({
   amount: '',
 });
 
+const allocsFromCheque = (cheque: Cheque): AllocDraft[] => {
+  const rows = cheque.allocations ?? [];
+  if (rows.length === 0) return [emptyAlloc()];
+  return rows.map((a) => ({
+    key: `alloc-${a.id ?? a.accountId}`,
+    accountId: a.accountId,
+    amount: a.amount > 0 ? String(a.amount) : '',
+  }));
+};
+
 export const RecordChequeDialog: React.FC<RecordChequeDialogProps> = ({
   open,
   onOpenChange,
   charts,
   accounts,
   onSaved,
+  cheque = null,
 }) => {
+  const isEdit = cheque != null && cheque.id != null;
   const [chartId, setChartId] = useState<number | null>(null);
   const [chequeNumber, setChequeNumber] = useState('');
   const [amount, setAmount] = useState('');
@@ -53,6 +73,7 @@ export const RecordChequeDialog: React.FC<RecordChequeDialogProps> = ({
     toLocalDateInputValue(new Date()),
   );
   const [expectedClearanceDate, setExpectedClearanceDate] = useState('');
+  const [actualClearanceDate, setActualClearanceDate] = useState('');
   const [bankName, setBankName] = useState('');
   const [branchName, setBranchName] = useState('');
   const [notes, setNotes] = useState('');
@@ -72,25 +93,44 @@ export const RecordChequeDialog: React.FC<RecordChequeDialogProps> = ({
     [accounts, chartId],
   );
 
+  const showActualClearance =
+    isEdit && cheque != null && cheque.status === 'cleared';
+  const journalLinked = showActualClearance && cheque?.clearedJournalId != null;
+
   useEffect(() => {
     if (!open) return;
+    if (cheque != null) {
+      setChartId(cheque.chartId);
+      setChequeNumber(cheque.chequeNumber);
+      setAmount(String(cheque.amount));
+      setReceivedDate(cheque.receivedDate);
+      setExpectedClearanceDate(cheque.expectedClearanceDate ?? '');
+      setActualClearanceDate(cheque.actualClearanceDate ?? '');
+      setBankName(cheque.bankName ?? '');
+      setBranchName(cheque.branchName ?? '');
+      setNotes(cheque.notes ?? '');
+      setTourId(cheque.tourId ?? null);
+      setAllocs(allocsFromCheque(cheque));
+      return;
+    }
     setChartId(null);
     setChequeNumber('');
     setAmount('');
     setReceivedDate(toLocalDateInputValue(new Date()));
     setExpectedClearanceDate('');
+    setActualClearanceDate('');
     setBankName('');
     setBranchName('');
     setNotes('');
     setTourId(null);
     setTours([]);
     setAllocs([emptyAlloc()]);
-  }, [open]);
+  }, [open, cheque]);
 
   useEffect(() => {
     if (!open || chartId == null) {
       setTours([]);
-      setTourId(null);
+      if (!isEdit) setTourId(null);
       return;
     }
     let cancelled = false;
@@ -112,7 +152,7 @@ export const RecordChequeDialog: React.FC<RecordChequeDialogProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [open, chartId]);
+  }, [open, chartId, isEdit]);
 
   const chequeAmount = Number(amount) || 0;
   const allocatedSum = allocs.reduce((s, a) => s + (Number(a.amount) || 0), 0);
@@ -142,9 +182,25 @@ export const RecordChequeDialog: React.FC<RecordChequeDialogProps> = ({
       });
       return;
     }
+    if (showActualClearance && !actualClearanceDate) {
+      toast({
+        title: 'Actual clearance date required',
+        variant: 'destructive',
+      });
+      return;
+    }
     if (allocatedSum - chequeAmount > 0.001) {
       toast({
         title: 'Allocation amounts exceed cheque amount',
+        variant: 'destructive',
+      });
+      return;
+    }
+    if (journalLinked && Math.abs(allocatedSum - chequeAmount) >= 0.001) {
+      toast({
+        title: 'Allocation amounts must sum to cheque amount',
+        description:
+          'This cleared cheque has a journal that will be re-posted.',
         variant: 'destructive',
       });
       return;
@@ -157,28 +213,48 @@ export const RecordChequeDialog: React.FC<RecordChequeDialogProps> = ({
         amount: a.amount === '' ? 0 : Number(a.amount) || 0,
       }));
 
-    const input: RecordChequeInput = {
-      chartId,
-      tourId: tourId ?? null,
-      chequeNumber: chequeNumber.trim(),
-      amount: chequeAmount,
-      receivedDate,
-      expectedClearanceDate,
-      bankName: bankName.trim() || null,
-      branchName: branchName.trim() || null,
-      notes: notes.trim() || null,
-      allocations,
-    };
-
     setSubmitting(true);
     try {
-      await window.electron.recordCheque(input);
-      toast({ title: 'Cheque recorded', variant: 'success' });
+      if (isEdit && cheque?.id != null) {
+        const input: UpdateChequeInput = {
+          chequeId: cheque.id,
+          chartId,
+          tourId: tourId ?? null,
+          chequeNumber: chequeNumber.trim(),
+          amount: chequeAmount,
+          receivedDate,
+          expectedClearanceDate,
+          actualClearanceDate: showActualClearance
+            ? actualClearanceDate
+            : undefined,
+          bankName: bankName.trim() || null,
+          branchName: branchName.trim() || null,
+          notes: notes.trim() || null,
+          allocations,
+        };
+        await window.electron.updateCheque(input);
+        toast({ title: 'Cheque updated', variant: 'success' });
+      } else {
+        const input: RecordChequeInput = {
+          chartId,
+          tourId: tourId ?? null,
+          chequeNumber: chequeNumber.trim(),
+          amount: chequeAmount,
+          receivedDate,
+          expectedClearanceDate,
+          bankName: bankName.trim() || null,
+          branchName: branchName.trim() || null,
+          notes: notes.trim() || null,
+          allocations,
+        };
+        await window.electron.recordCheque(input);
+        toast({ title: 'Cheque recorded', variant: 'success' });
+      }
       onOpenChange(false);
       onSaved();
     } catch (err) {
       toast({
-        title: 'Failed to record cheque',
+        title: isEdit ? 'Failed to update cheque' : 'Failed to record cheque',
         description: err instanceof Error ? err.message : String(err),
         variant: 'destructive',
       });
@@ -191,9 +267,13 @@ export const RecordChequeDialog: React.FC<RecordChequeDialogProps> = ({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-xl">
         <DialogHeader>
-          <DialogTitle>Record cheque</DialogTitle>
+          <DialogTitle>{isEdit ? 'Edit cheque' : 'Record cheque'}</DialogTitle>
           <DialogDescription>
-            Paper in hand only — ledger unpaid until cleared with a journal.
+            {isEdit
+              ? journalLinked
+                ? 'Changing amount, accounts, or clearance date reverses and re-posts the clearance journal.'
+                : 'Update cheque details. Status is unchanged.'
+              : 'Paper in hand only — ledger unpaid until cleared with a journal.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -258,6 +338,16 @@ export const RecordChequeDialog: React.FC<RecordChequeDialogProps> = ({
             </div>
           </div>
 
+          {showActualClearance ? (
+            <div className="grid gap-1.5">
+              <Label>Actual clearance</Label>
+              <AppDateInput
+                value={actualClearanceDate}
+                onChange={setActualClearanceDate}
+              />
+            </div>
+          ) : null}
+
           <div className="grid grid-cols-2 gap-3">
             <div className="grid gap-1.5">
               <Label>Drawer bank (optional)</Label>
@@ -286,7 +376,9 @@ export const RecordChequeDialog: React.FC<RecordChequeDialogProps> = ({
               <div>
                 <Label>Customer accounts</Label>
                 <p className="text-xs text-muted-foreground">
-                  Amounts optional until clearance.
+                  {journalLinked
+                    ? 'Amounts must sum to the cheque when a journal is linked.'
+                    : 'Amounts optional until clearance.'}
                 </p>
               </div>
               <Button
@@ -361,7 +453,7 @@ export const RecordChequeDialog: React.FC<RecordChequeDialogProps> = ({
             Cancel
           </Button>
           <Button onClick={submit} disabled={submitting}>
-            {submitting ? 'Saving…' : 'Record'}
+            {submitting ? 'Saving…' : isEdit ? 'Save' : 'Record'}
           </Button>
         </DialogFooter>
       </DialogContent>

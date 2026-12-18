@@ -1,4 +1,10 @@
-import type { Account, Cheque, ChequeAllocation, ChequeBounce } from '@/types';
+import type {
+  Account,
+  Cheque,
+  ChequeAllocation,
+  ChequeBounce,
+  ChequeStatus,
+} from '@/types';
 import { formatDisplayDate } from '@/lib/displayDate';
 
 const asText = (value: unknown): string =>
@@ -100,17 +106,44 @@ export const toLocalDay = (d = new Date()): string =>
 
 export type ChequeFilterMode = 'due' | 'open' | 'all';
 
+export type ChequeStatusFilter = 'all' | ChequeStatus;
+
+export interface ChequeListFilters {
+  status?: ChequeStatusFilter;
+  /** empty / omitted = all accounts */
+  accountIds?: number[];
+}
+
 export const filterCheques = (
   cheques: Cheque[],
   mode: ChequeFilterMode,
   asOf = toLocalDay(),
+  filters?: ChequeListFilters,
 ): Cheque[] => {
-  if (mode === 'all') return cheques;
-  if (mode === 'open') return cheques.filter((c) => c.status !== 'cleared');
-  return cheques.filter(
-    (c) =>
-      c.status !== 'cleared' &&
-      !!c.expectedClearanceDate &&
-      c.expectedClearanceDate <= asOf,
-  );
+  let out =
+    mode === 'all'
+      ? cheques
+      : mode === 'open'
+      ? cheques.filter((c) => c.status !== 'cleared')
+      : cheques.filter(
+          (c) =>
+            c.status !== 'cleared' &&
+            !!c.expectedClearanceDate &&
+            c.expectedClearanceDate <= asOf,
+        );
+
+  const status = filters?.status ?? 'all';
+  if (status !== 'all') {
+    out = out.filter((c) => c.status === status);
+  }
+
+  const accountIds = filters?.accountIds ?? [];
+  if (accountIds.length > 0) {
+    const wanted = new Set(accountIds);
+    out = out.filter((c) =>
+      (c.allocations ?? []).some((a) => wanted.has(a.accountId)),
+    );
+  }
+
+  return out;
 };

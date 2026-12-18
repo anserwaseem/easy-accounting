@@ -80,6 +80,7 @@ export const CORE_MIGRATION_NAMES: readonly string[] = [
   '060_vendor_stock_typed_refs',
   '061_rebuild_vendor_stock_purchases_after_family',
   '062_dedupe_vendor_stock_purchases',
+  '063_reseed_cheque_outbox',
 ];
 
 export function knownMigrationNames(): Set<string> {

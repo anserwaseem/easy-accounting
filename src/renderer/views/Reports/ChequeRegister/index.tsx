@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { format } from 'date-fns';
-import { uniq } from 'lodash';
+import { sortBy, uniq } from 'lodash';
 import { Download, Plus, Printer, RefreshCw } from 'lucide-react';
 import type { Account, AgentTour, Chart, Cheque } from '@/types';
 import { Button } from '@/renderer/shad/ui/button';
@@ -15,6 +15,7 @@ import {
 import { ReportLayout } from '@/renderer/components/ReportLayout';
 import { ReportHeader } from '@/renderer/components/ReportHeader';
 import { ReportColumnsMenu } from '@/renderer/components/ReportColumnsMenu';
+import VirtualMultiSelect from '@/renderer/components/VirtualMultiSelect';
 import { DataTable, type ColumnDef } from '@/renderer/shad/ui/dataTable';
 import { Badge } from '@/renderer/shad/ui/badge';
 import { toast } from '@/renderer/shad/ui/use-toast';
@@ -34,6 +35,7 @@ import {
   toLocalDay,
   type AllocationDisplayLine,
   type ChequeFilterMode,
+  type ChequeStatusFilter,
 } from './allocationSummary';
 import { RecordChequeDialog } from './RecordChequeDialog';
 import { ClearChequeDialog } from './ClearChequeDialog';
@@ -97,6 +99,8 @@ const ChequeRegisterPage = () => {
       : 'due';
 
   const [filterMode, setFilterMode] = useState<ChequeFilterMode>(initialFilter);
+  const [statusFilter, setStatusFilter] = useState<ChequeStatusFilter>('all');
+  const [selectedAccountIds, setSelectedAccountIds] = useState<number[]>([]);
   const [cheques, setCheques] = useState<Cheque[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [charts, setCharts] = useState<Chart[]>([]);
@@ -106,9 +110,11 @@ const ChequeRegisterPage = () => {
     null,
   );
   const [recordOpen, setRecordOpen] = useState(false);
+  const [editCheque, setEditCheque] = useState<Cheque | null>(null);
   const [clearCheque, setClearCheque] = useState<Cheque | null>(null);
   const [bounceCheque, setBounceCheque] = useState<Cheque | null>(null);
   const [historyCheque, setHistoryCheque] = useState<Cheque | null>(null);
+  const [reopeningId, setReopeningId] = useState<number | null>(null);
 
   const chartsById = useMemo(() => {
     const map = new Map<number, Chart>();
@@ -176,10 +182,32 @@ const ChequeRegisterPage = () => {
     setSearchParams(next, { replace: true });
   }, [filterMode]); // eslint-disable-line react-hooks/exhaustive-deps -- only sync filter into URL
 
+  const accountFilterOptions = useMemo(() => {
+    const ids = uniq(
+      cheques.flatMap((c) => (c.allocations ?? []).map((a) => a.accountId)),
+    );
+    const opts = ids
+      .map((id) => accountsById.get(id))
+      .filter((a): a is Account => a != null && a.id != null);
+    return sortBy(opts, [
+      (a) => (a.name ?? '').toString().toLowerCase(),
+      (a) => a.id,
+    ]);
+  }, [cheques, accountsById]);
+
   const filtered = useMemo(
-    () => filterCheques(cheques, filterMode, toLocalDay()),
-    [cheques, filterMode],
+    () =>
+      filterCheques(cheques, filterMode, toLocalDay(), {
+        status: statusFilter,
+        accountIds: selectedAccountIds,
+      }),
+    [cheques, filterMode, statusFilter, selectedAccountIds],
   );
+
+  // drop stale search/sort snapshot when the filtered source set changes
+  useEffect(() => {
+    setGridViewRows(null);
+  }, [filtered]);
 
   const rows: ChequeRegisterRow[] = useMemo(
     () =>
@@ -212,6 +240,11 @@ const ChequeRegisterPage = () => {
   );
 
   const exportPrintRows = gridViewRows ?? rows;
+
+  const displayedTotal = useMemo(
+    () => exportPrintRows.reduce((sum, row) => sum + (row.amount || 0), 0),
+    [exportPrintRows],
+  );
 
   const chequeRegisterColumnSpecs = useMemo(
     () => [
@@ -390,14 +423,58 @@ const ChequeRegisterPage = () => {
       {
         id: 'actions',
         header: 'Actions',
-        size: 160,
+        size: 280,
         enableSorting: false,
         cell: ({ row }) => {
           const { cheque, clearedJournalId } = row.original;
-          if (cheque.status === 'cleared') {
-            // local journal id is device-specific under sync — label stays generic
-            if (clearedJournalId != null) {
-              return (
+          const chequeId = cheque.id;
+          const reopenBusy = chequeId != null && reopeningId === chequeId;
+
+          const onReopen = async () => {
+            if (chequeId == null) return;
+            const hasJournal = clearedJournalId != null;
+            const ok = window.confirm(
+              hasJournal
+                ? `Reopen cheque #${cheque.chequeNumber} to pending? This will reverse the clearance journal.`
+                : `Reopen cheque #${cheque.chequeNumber} to pending?`,
+            );
+            if (!ok) return;
+            setReopeningId(chequeId);
+            try {
+              await window.electron.reopenCheque(chequeId);
+              toast({ title: 'Cheque reopened', variant: 'success' });
+              await load();
+            } catch (err) {
+              toast({
+                title: 'Failed to reopen cheque',
+                description: err instanceof Error ? err.message : String(err),
+                variant: 'destructive',
+              });
+            } finally {
+              setReopeningId(null);
+            }
+          };
+
+          return (
+            <div className="flex gap-1 flex-wrap">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setEditCheque(cheque)}
+              >
+                Edit
+              </Button>
+              {cheque.status === 'cleared' || cheque.status === 'bounced' ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={reopenBusy}
+                  onClick={onReopen}
+                >
+                  {reopenBusy ? 'Reopening…' : 'Reopen'}
+                </Button>
+              ) : null}
+              {cheque.status === 'cleared' && clearedJournalId != null ? (
                 <Button
                   size="sm"
                   variant="outline"
@@ -405,34 +482,31 @@ const ChequeRegisterPage = () => {
                 >
                   View journal
                 </Button>
-              );
-            }
-            return (
-              <span className="text-muted-foreground text-xs">No journal</span>
-            );
-          }
-          return (
-            <div className="flex gap-1 flex-wrap">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setBounceCheque(cheque)}
-              >
-                Bounce
-              </Button>
-              <Button
-                size="sm"
-                variant="default"
-                onClick={() => setClearCheque(cheque)}
-              >
-                Clear
-              </Button>
+              ) : null}
+              {cheque.status !== 'cleared' ? (
+                <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setBounceCheque(cheque)}
+                  >
+                    Bounce
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="default"
+                    onClick={() => setClearCheque(cheque)}
+                  >
+                    Clear
+                  </Button>
+                </>
+              ) : null}
             </div>
           );
         },
       },
     ],
-    [navigate],
+    [navigate, load, reopeningId],
   );
 
   const columns = useMemo(
@@ -515,6 +589,10 @@ const ChequeRegisterPage = () => {
         header,
         format: fmt,
       })),
+      footerRow: {
+        chequeNumber: `Total (${exportPrintRows.length})`,
+        amount: displayedTotal,
+      },
       rows: exportPrintRows.map((r) => ({
         chequeNumber: r.chequeNumber,
         amount: r.amount,
@@ -553,6 +631,7 @@ const ChequeRegisterPage = () => {
       title: 'Cheque Register',
       dateLabel: exportAsOf,
       visibleColumnIds: columnVisibility.included,
+      totalAmount: displayedTotal,
       rows: exportPrintRows.map((r) => ({
         expectedClearanceDate: r.expectedClearanceDate,
         chequeNumber: r.chequeNumber,
@@ -598,6 +677,38 @@ const ChequeRegisterPage = () => {
                   <SelectItem value="all">All</SelectItem>
                 </SelectContent>
               </Select>
+              <Select
+                value={statusFilter}
+                onValueChange={(v) => setStatusFilter(v as ChequeStatusFilter)}
+              >
+                <SelectTrigger className="w-[140px]">
+                  <SelectValue placeholder="Status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All statuses</SelectItem>
+                  <SelectItem value="pending">Pending</SelectItem>
+                  <SelectItem value="cleared">Cleared</SelectItem>
+                  <SelectItem value="bounced">Bounced</SelectItem>
+                </SelectContent>
+              </Select>
+              <VirtualMultiSelect
+                options={accountFilterOptions}
+                value={selectedAccountIds}
+                onChange={(ids) =>
+                  setSelectedAccountIds(ids.map((id) => Number(id)))
+                }
+                placeholder="All accounts"
+                searchPlaceholder="Search accounts..."
+                searchFields={['name', 'code']}
+                disabled={!accountFilterOptions.length}
+              />
+              <span className="text-sm tabular-nums text-muted-foreground whitespace-nowrap px-1">
+                {exportPrintRows.length.toLocaleString()} cheque
+                {exportPrintRows.length === 1 ? '' : 's'} ·{' '}
+                <span className="font-medium text-foreground">
+                  {displayedTotal.toLocaleString()}
+                </span>
+              </span>
               <Button
                 variant="outline"
                 size="icon"
@@ -631,7 +742,13 @@ const ChequeRegisterPage = () => {
                 onToggle={columnVisibility.toggle}
                 onToggleAll={columnVisibility.toggleAll}
               />
-              <Button size="sm" onClick={() => setRecordOpen(true)}>
+              <Button
+                size="sm"
+                onClick={() => {
+                  setEditCheque(null);
+                  setRecordOpen(true);
+                }}
+              >
                 <Plus className="h-4 w-4 mr-1" />
                 Record cheque
               </Button>
@@ -680,10 +797,16 @@ const ChequeRegisterPage = () => {
       </div>
 
       <RecordChequeDialog
-        open={recordOpen}
-        onOpenChange={setRecordOpen}
+        open={recordOpen || editCheque != null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setRecordOpen(false);
+            setEditCheque(null);
+          }
+        }}
         charts={charts}
         accounts={accounts}
+        cheque={editCheque}
         onSaved={load}
       />
       <ClearChequeDialog

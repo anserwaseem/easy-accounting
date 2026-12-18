@@ -58,6 +58,7 @@ import type {
   PostCommissionSettlementPayload,
   RecordChequeInput,
   ClearChequeInput,
+  UpdateChequeInput,
   ChequeStatus,
 } from '../types';
 import { parseAttributeKeyList } from './utils/catalog';
@@ -1277,6 +1278,12 @@ app
     });
     ipcMain.handle('cheque:record', (_, input: RecordChequeInput) =>
       chequeService.recordReceivedCheque(input),
+    );
+    ipcMain.handle('cheque:update', (_, input: UpdateChequeInput) =>
+      chequeService.updateCheque(input),
+    );
+    ipcMain.handle('cheque:reopen', (_, chequeId: number) =>
+      chequeService.reopenCheque(chequeId),
     );
     ipcMain.handle('cheque:clear', (_, input: ClearChequeInput) =>
       chequeService.clearCheque(input),
