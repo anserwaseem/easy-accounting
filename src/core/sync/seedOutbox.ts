@@ -130,10 +130,25 @@ const SEED_TABLE_ORDER: readonly string[] = BUSINESS_TABLES.filter((table) =>
  */
 export async function seedOutboxFromLocalData(
   driver: DatabaseDriver,
+  opts?: { tables?: readonly string[] },
 ): Promise<{ seeded: number }> {
+  const only =
+    opts?.tables != null && opts.tables.length > 0
+      ? new Set(opts.tables)
+      : null;
+  if (only) {
+    const unknown = [...only].filter((table) => !SYNC_TABLE_SET.has(table));
+    if (unknown.length > 0) {
+      throw new Error(
+        `seedOutboxFromLocalData: not replicated tables: ${unknown.join(', ')}`,
+      );
+    }
+  }
+
   return driver.transaction(async () => {
     let seeded = 0;
     for (const table of SEED_TABLE_ORDER) {
+      if (only && !only.has(table)) continue;
       const columns = await allColumnInfo(driver, table);
       // migration 041 runs this before later migrations create their tables (e.g. agent_tours)
       if (columns.length === 0) {
