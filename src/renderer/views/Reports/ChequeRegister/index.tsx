@@ -106,9 +106,11 @@ const ChequeRegisterPage = () => {
     null,
   );
   const [recordOpen, setRecordOpen] = useState(false);
+  const [editCheque, setEditCheque] = useState<Cheque | null>(null);
   const [clearCheque, setClearCheque] = useState<Cheque | null>(null);
   const [bounceCheque, setBounceCheque] = useState<Cheque | null>(null);
   const [historyCheque, setHistoryCheque] = useState<Cheque | null>(null);
+  const [reopeningId, setReopeningId] = useState<number | null>(null);
 
   const chartsById = useMemo(() => {
     const map = new Map<number, Chart>();
@@ -390,14 +392,58 @@ const ChequeRegisterPage = () => {
       {
         id: 'actions',
         header: 'Actions',
-        size: 160,
+        size: 280,
         enableSorting: false,
         cell: ({ row }) => {
           const { cheque, clearedJournalId } = row.original;
-          if (cheque.status === 'cleared') {
-            // local journal id is device-specific under sync — label stays generic
-            if (clearedJournalId != null) {
-              return (
+          const chequeId = cheque.id;
+          const reopenBusy = chequeId != null && reopeningId === chequeId;
+
+          const onReopen = async () => {
+            if (chequeId == null) return;
+            const hasJournal = clearedJournalId != null;
+            const ok = window.confirm(
+              hasJournal
+                ? `Reopen cheque #${cheque.chequeNumber} to pending? This will reverse the clearance journal.`
+                : `Reopen cheque #${cheque.chequeNumber} to pending?`,
+            );
+            if (!ok) return;
+            setReopeningId(chequeId);
+            try {
+              await window.electron.reopenCheque(chequeId);
+              toast({ title: 'Cheque reopened', variant: 'success' });
+              await load();
+            } catch (err) {
+              toast({
+                title: 'Failed to reopen cheque',
+                description: err instanceof Error ? err.message : String(err),
+                variant: 'destructive',
+              });
+            } finally {
+              setReopeningId(null);
+            }
+          };
+
+          return (
+            <div className="flex gap-1 flex-wrap">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setEditCheque(cheque)}
+              >
+                Edit
+              </Button>
+              {cheque.status === 'cleared' || cheque.status === 'bounced' ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={reopenBusy}
+                  onClick={onReopen}
+                >
+                  {reopenBusy ? 'Reopening…' : 'Reopen'}
+                </Button>
+              ) : null}
+              {cheque.status === 'cleared' && clearedJournalId != null ? (
                 <Button
                   size="sm"
                   variant="outline"
@@ -405,34 +451,31 @@ const ChequeRegisterPage = () => {
                 >
                   View journal
                 </Button>
-              );
-            }
-            return (
-              <span className="text-muted-foreground text-xs">No journal</span>
-            );
-          }
-          return (
-            <div className="flex gap-1 flex-wrap">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setBounceCheque(cheque)}
-              >
-                Bounce
-              </Button>
-              <Button
-                size="sm"
-                variant="default"
-                onClick={() => setClearCheque(cheque)}
-              >
-                Clear
-              </Button>
+              ) : null}
+              {cheque.status !== 'cleared' ? (
+                <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setBounceCheque(cheque)}
+                  >
+                    Bounce
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="default"
+                    onClick={() => setClearCheque(cheque)}
+                  >
+                    Clear
+                  </Button>
+                </>
+              ) : null}
             </div>
           );
         },
       },
     ],
-    [navigate],
+    [navigate, load, reopeningId],
   );
 
   const columns = useMemo(
@@ -631,7 +674,13 @@ const ChequeRegisterPage = () => {
                 onToggle={columnVisibility.toggle}
                 onToggleAll={columnVisibility.toggleAll}
               />
-              <Button size="sm" onClick={() => setRecordOpen(true)}>
+              <Button
+                size="sm"
+                onClick={() => {
+                  setEditCheque(null);
+                  setRecordOpen(true);
+                }}
+              >
                 <Plus className="h-4 w-4 mr-1" />
                 Record cheque
               </Button>
@@ -680,10 +729,16 @@ const ChequeRegisterPage = () => {
       </div>
 
       <RecordChequeDialog
-        open={recordOpen}
-        onOpenChange={setRecordOpen}
+        open={recordOpen || editCheque != null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setRecordOpen(false);
+            setEditCheque(null);
+          }
+        }}
         charts={charts}
         accounts={accounts}
+        cheque={editCheque}
         onSaved={load}
       />
       <ClearChequeDialog
