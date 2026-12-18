@@ -231,6 +231,40 @@ describe('filterCheques', () => {
     ];
     expect(filterCheques(rows, 'open').map((c) => c.id)).toEqual([1, 3]);
   });
+
+  it('filters by status', () => {
+    const rows: Cheque[] = [
+      { ...base, id: 1, status: 'pending' },
+      { ...base, id: 2, status: 'cleared' },
+      { ...base, id: 3, status: 'bounced' },
+    ];
+    expect(
+      filterCheques(rows, 'all', '2026-01-15', { status: 'bounced' }).map(
+        (c) => c.id,
+      ),
+    ).toEqual([3]);
+  });
+
+  it('filters by allocated account ids', () => {
+    const rows: Cheque[] = [
+      {
+        ...base,
+        id: 1,
+        allocations: [{ chequeId: 1, accountId: 10, amount: 10 }],
+      },
+      {
+        ...base,
+        id: 2,
+        allocations: [{ chequeId: 2, accountId: 20, amount: 10 }],
+      },
+      { ...base, id: 3, allocations: [] },
+    ];
+    expect(
+      filterCheques(rows, 'all', '2026-01-15', { accountIds: [20] }).map(
+        (c) => c.id,
+      ),
+    ).toEqual([2]);
+  });
 });
 
 describe('dueReminderStore', () => {

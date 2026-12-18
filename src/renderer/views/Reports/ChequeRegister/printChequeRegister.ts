@@ -88,8 +88,9 @@ export const printChequeRegisterIframe = (opts: {
   dateLabel: string;
   rows: ChequeRegisterPrintRow[];
   visibleColumnIds: ReadonlySet<string>;
+  totalAmount?: number;
 }): void => {
-  const { title, dateLabel, rows, visibleColumnIds } = opts;
+  const { title, dateLabel, rows, visibleColumnIds, totalAmount } = opts;
   const cols = PRINT_COLUMNS.filter((c) => visibleColumnIds.has(c.id));
   const iframe = document.createElement('iframe');
   iframe.style.position = 'fixed';
@@ -121,6 +122,20 @@ export const printChequeRegisterIframe = (opts: {
     })
     .join('');
 
+  const amountTotal =
+    totalAmount ?? rows.reduce((sum, row) => sum + (row.amount || 0), 0);
+  const totalCells = cols
+    .map((c) => {
+      if (c.id === 'chequeNumber') {
+        return `<td><strong>Total (${rows.length})</strong></td>`;
+      }
+      if (c.id === 'amount') {
+        return `<td class="num"><strong>${amountTotal.toLocaleString()}</strong></td>`;
+      }
+      return '<td></td>';
+    })
+    .join('');
+
   const headers = cols.map((c) => `<th>${c.header}</th>`).join('');
 
   doc.open();
@@ -134,6 +149,7 @@ export const printChequeRegisterIframe = (opts: {
       .muted { color: #666; font-size: 10px; }
       h1 { font-size: 16px; margin: 0 0 12px; font-weight: bold; }
       h1 .date { font-weight: normal; font-size: 12px; color: #555; margin-left: 0.5rem; }
+      tfoot td { border-top: 2px solid #333; }
     </style></head><body>
       <h1>${title}${
         dateLabel ? ` <span class="date">${dateLabel}</span>` : ''
@@ -143,6 +159,7 @@ export const printChequeRegisterIframe = (opts: {
           <tr>${headers}</tr>
         </thead>
         <tbody>${bodyRows}</tbody>
+        <tfoot><tr>${totalCells}</tr></tfoot>
       </table>
     </body></html>`);
   doc.close();
