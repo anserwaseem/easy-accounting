@@ -4,6 +4,7 @@ import type {
   ChequeStatus,
   ClearChequeInput,
   RecordChequeInput,
+  UpdateChequeInput,
   Journal,
 } from '../../types';
 import type { DatabaseDriver } from '../db/driver';
@@ -83,6 +84,24 @@ const SQL = {
   updateCleared: `UPDATE cheques SET status = 'cleared',
       actualClearanceDate = @actualClearanceDate,
       clearedJournalId = @clearedJournalId WHERE id = @id`,
+  updateCheque: `UPDATE cheques SET
+      chartId = @chartId,
+      tourId = @tourId,
+      chequeNumber = @chequeNumber,
+      bankName = @bankName,
+      branchName = @branchName,
+      amount = @amount,
+      receivedDate = @receivedDate,
+      expectedClearanceDate = @expectedClearanceDate,
+      notes = @notes,
+      actualClearanceDate = @actualClearanceDate,
+      clearedJournalId = @clearedJournalId
+    WHERE id = @id`,
+  reopenCheque: `UPDATE cheques SET
+      status = 'pending',
+      actualClearanceDate = NULL,
+      clearedJournalId = NULL
+    WHERE id = @id`,
 };
 
 const ensure = async (cond: boolean, msg: string): Promise<void> => {
@@ -241,7 +260,12 @@ export class ChequeService {
     }
   }
 
-  async recordReceivedCheque(input: RecordChequeInput): Promise<number> {
+  private async validateChequeFields(input: {
+    chequeNumber: string;
+    amount: number;
+    receivedDate: string;
+    expectedClearanceDate?: string | null;
+  }): Promise<string> {
     const chequeNumber = trim(input.chequeNumber ?? '');
     await ensure(Boolean(chequeNumber), 'Cheque number is required');
     await ensure(
@@ -258,6 +282,76 @@ export class ChequeService {
         'Expected clearance date must be yyyy-MM-dd',
       );
     }
+    return chequeNumber;
+  }
+
+  private allocationsSignature(
+    rows: Array<{ accountId: number; amount: number }>,
+  ): string {
+    return rows
+      .slice()
+      .sort((a, b) => a.accountId - b.accountId)
+      .map((a) => `${a.accountId}:${a.amount.toFixed(4)}`)
+      .join('|');
+  }
+
+  private async postClearanceJournal(opts: {
+    chequeNumber: string;
+    amount: number;
+    actualClearanceDate: string;
+    bankAccountId: number;
+    allocations: Array<{ accountId: number; amount: number }>;
+  }): Promise<number> {
+    const narration = `Cheque clearance #${opts.chequeNumber} (${opts.actualClearanceDate})`;
+    const journalEntries = [
+      {
+        id: -1,
+        journalId: 0,
+        accountId: opts.bankAccountId,
+        debitAmount: opts.amount,
+        creditAmount: 0,
+      },
+      ...opts.allocations.map((a) => ({
+        id: -1,
+        journalId: 0,
+        accountId: a.accountId,
+        debitAmount: 0,
+        creditAmount: a.amount,
+      })),
+    ];
+    await this.journalService.insertJournal({
+      id: -1,
+      date: opts.actualClearanceDate,
+      narration,
+      isPosted: true,
+      journalEntries,
+    } as unknown as Journal);
+
+    const latest = await this.db.get<{ id: number }>(
+      `SELECT id FROM journal WHERE narration = @narration AND date = @date ORDER BY id DESC LIMIT 1`,
+      { narration, date: opts.actualClearanceDate },
+    );
+    await ensure(latest?.id != null, 'Failed to post clearance journal');
+    return latest!.id;
+  }
+
+  private async bankAccountIdFromClearanceJournal(
+    journalId: number,
+  ): Promise<number> {
+    const journal = await this.journalService.getJournal(journalId);
+    await ensure(Boolean(journal?.id), 'Clearance journal not found');
+    const debit = (journal.journalEntries ?? []).find(
+      (e) => Number(e.debitAmount) > 0,
+    );
+    await ensure(
+      debit != null && Number(debit.accountId) > 0,
+      'Clearance journal has no bank debit entry',
+    );
+    return Number(debit!.accountId);
+  }
+
+  async recordReceivedCheque(input: RecordChequeInput): Promise<number> {
+    const chequeNumber = await this.validateChequeFields(input);
 
     const allocations = this.normalizeAllocations(
       input.allocations,
@@ -280,6 +374,111 @@ export class ChequeService {
       const chequeId = Number(res.lastInsertRowid);
       await this.replaceAllocations(chequeId, allocations);
       return chequeId;
+    });
+  }
+
+  async updateCheque(input: UpdateChequeInput): Promise<Cheque> {
+    const existing = await this.ownsCheque(input.chequeId);
+    const chequeNumber = await this.validateChequeFields(input);
+
+    const nextActualClearanceDate =
+      existing.status === 'cleared'
+        ? input.actualClearanceDate ?? existing.actualClearanceDate
+        : existing.actualClearanceDate;
+
+    if (existing.status === 'cleared') {
+      await ensure(
+        Boolean(nextActualClearanceDate) &&
+          ISO_DAY.test(nextActualClearanceDate ?? ''),
+        'Actual clearance date must be yyyy-MM-dd',
+      );
+    }
+
+    const willRepostJournal =
+      existing.status === 'cleared' && existing.clearedJournalId != null;
+
+    const allocations = this.normalizeAllocations(
+      input.allocations,
+      input.amount,
+      { requireExactSum: willRepostJournal },
+    );
+
+    return this.db.transaction(async () => {
+      const priorAllocations = await this.db.all<AllocationRow>(
+        SQL.getAllocations,
+        { chequeId: input.chequeId },
+      );
+      const financialChanged =
+        Number(existing.amount) !== Number(input.amount) ||
+        (existing.actualClearanceDate ?? '') !==
+          (nextActualClearanceDate ?? '') ||
+        this.allocationsSignature(
+          priorAllocations.map((a) => ({
+            accountId: a.accountId,
+            amount: a.amount,
+          })),
+        ) !== this.allocationsSignature(allocations);
+
+      let nextJournalId = existing.clearedJournalId;
+
+      if (willRepostJournal && financialChanged) {
+        const bankAccountId = await this.bankAccountIdFromClearanceJournal(
+          existing.clearedJournalId!,
+        );
+        await this.journalService.reverseJournal(existing.clearedJournalId!, {
+          date: nextActualClearanceDate!,
+          narration: `Reopen cheque #${existing.chequeNumber} (edit)`,
+        });
+        nextJournalId = await this.postClearanceJournal({
+          chequeNumber,
+          amount: input.amount,
+          actualClearanceDate: nextActualClearanceDate!,
+          bankAccountId,
+          allocations,
+        });
+      }
+
+      await this.replaceAllocations(input.chequeId, allocations);
+      await this.db.run(SQL.updateCheque, {
+        id: input.chequeId,
+        chartId: input.chartId,
+        tourId: input.tourId ?? null,
+        chequeNumber,
+        bankName: input.bankName ?? null,
+        branchName: input.branchName ?? null,
+        amount: input.amount,
+        receivedDate: input.receivedDate,
+        expectedClearanceDate: input.expectedClearanceDate ?? null,
+        notes: input.notes ?? null,
+        actualClearanceDate: nextActualClearanceDate,
+        clearedJournalId: nextJournalId,
+      });
+
+      return this.loadCheque(input.chequeId);
+    });
+  }
+
+  async reopenCheque(chequeId: number): Promise<Cheque> {
+    const existing = await this.ownsCheque(chequeId);
+    await ensure(
+      existing.status === 'cleared' || existing.status === 'bounced',
+      'Only cleared or bounced cheques can be reopened',
+    );
+
+    return this.db.transaction(async () => {
+      if (existing.clearedJournalId != null) {
+        const reopenDate =
+          existing.actualClearanceDate &&
+          ISO_DAY.test(existing.actualClearanceDate)
+            ? existing.actualClearanceDate
+            : new Date().toLocaleDateString('en-CA');
+        await this.journalService.reverseJournal(existing.clearedJournalId, {
+          date: reopenDate,
+          narration: `Reopen cheque #${existing.chequeNumber}`,
+        });
+      }
+      await this.db.run(SQL.reopenCheque, { id: chequeId });
+      return this.loadCheque(chequeId);
     });
   }
 
@@ -328,38 +527,16 @@ export class ChequeService {
         allocations = await this.db.all<AllocationRow>(SQL.getAllocations, {
           chequeId: input.chequeId,
         });
-        const journalEntries = [
-          {
-            id: -1,
-            journalId: 0,
-            accountId: Number(input.bankAccountId),
-            debitAmount: cheque.amount,
-            creditAmount: 0,
-          },
-          ...allocations.map((a) => ({
-            id: -1,
-            journalId: 0,
+        journalId = await this.postClearanceJournal({
+          chequeNumber: cheque.chequeNumber,
+          amount: cheque.amount,
+          actualClearanceDate: input.actualClearanceDate,
+          bankAccountId: Number(input.bankAccountId),
+          allocations: allocations.map((a) => ({
             accountId: a.accountId,
-            debitAmount: 0,
-            creditAmount: a.amount,
+            amount: a.amount,
           })),
-        ];
-        await this.journalService.insertJournal({
-          id: -1,
-          date: input.actualClearanceDate,
-          narration: `Cheque clearance #${cheque.chequeNumber} (${input.actualClearanceDate})`,
-          isPosted: true,
-          journalEntries,
-        } as unknown as Journal);
-
-        const latest = await this.db.get<{ id: number }>(
-          `SELECT id FROM journal WHERE narration = @narration AND date = @date ORDER BY id DESC LIMIT 1`,
-          {
-            narration: `Cheque clearance #${cheque.chequeNumber} (${input.actualClearanceDate})`,
-            date: input.actualClearanceDate,
-          },
-        );
-        journalId = latest?.id ?? null;
+        });
       }
 
       await this.db.run(SQL.updateCleared, {

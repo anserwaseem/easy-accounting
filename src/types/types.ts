@@ -1064,6 +1064,22 @@ export interface ClearChequeInput {
   allocations?: Array<{ accountId: number; amount?: number | null }>;
 }
 
+export interface UpdateChequeInput {
+  chequeId: number;
+  chartId: number;
+  tourId?: number | null;
+  chequeNumber: string;
+  bankName?: string | null;
+  branchName?: string | null;
+  amount: number;
+  receivedDate: string;
+  expectedClearanceDate?: string | null;
+  /** required when the cheque is already cleared */
+  actualClearanceDate?: string | null;
+  allocations?: Array<{ accountId: number; amount?: number | null }>;
+  notes?: string | null;
+}
+
 // ==========================================
 // Tour collection commission base (migration 057 cheques + journals)
 // ==========================================
