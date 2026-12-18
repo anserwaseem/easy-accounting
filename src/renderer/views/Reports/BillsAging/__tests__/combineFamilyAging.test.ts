@@ -1,0 +1,146 @@
+import { combineFamilyAging } from '../combineFamilyAging';
+import type { BillsAgingAccount, BillItem } from '../types';
+
+const bill = (
+  overrides: Partial<BillItem> & Pick<BillItem, 'billNumber' | 'billAmount'>,
+): BillItem => ({
+  billPercentage: 20,
+  billDate: '2026-01-01',
+  receipts: [],
+  finalBalance: overrides.billAmount,
+  daysStatus: {
+    isFullyPaid: false,
+    days: 0,
+    months: 0,
+    remainingDays: 0,
+  },
+  ...overrides,
+});
+
+const account = (
+  overrides: Partial<BillsAgingAccount> &
+    Pick<
+      BillsAgingAccount,
+      'accountId' | 'accountName' | 'accountCode' | 'bills'
+    >,
+): BillsAgingAccount => ({
+  unallocatedReceipts: [],
+  totalBillAmount: overrides.bills.reduce(
+    (total, item) => total + item.billAmount,
+    0,
+  ),
+  totalReceived: 0,
+  totalOutstanding: overrides.bills.reduce(
+    (total, item) => total + item.finalBalance,
+    0,
+  ),
+  totalUnallocated: 0,
+  ...overrides,
+});
+
+describe('combineFamilyAging', () => {
+  it('groups split invoices and applies family receipts FIFO across account tiers', () => {
+    const accounts = [
+      account({
+        accountId: 10307,
+        accountName: 'Yumna',
+        accountCode: 'YUMNA',
+        bills: [
+          bill({
+            billNumber: '410',
+            invoiceId: 410,
+            billAmount: 132598,
+            receipts: [
+              {
+                receivedDate: '2026-03-01',
+                receivedAmount: 132598,
+                balance: 0,
+              },
+            ],
+            finalBalance: 0,
+            daysStatus: {
+              isFullyPaid: true,
+              days: 0,
+              months: 0,
+              remainingDays: 0,
+            },
+          }),
+          bill({
+            billNumber: '411',
+            invoiceId: 411,
+            billAmount: 334920,
+          }),
+        ],
+        unallocatedReceipts: [
+          { receivedDate: '2026-03-01', receivedAmount: 667402 },
+        ],
+        totalBillAmount: 467518,
+        totalReceived: 132598,
+        totalOutstanding: 334920,
+        totalUnallocated: 667402,
+      }),
+      account({
+        accountId: 10339,
+        accountName: 'Yumna - Type T',
+        accountCode: 'YUMNA-T',
+        bills: [
+          bill({
+            billNumber: '411',
+            invoiceId: 411,
+            billAmount: 345600,
+            billPercentage: 28,
+          }),
+        ],
+      }),
+      account({
+        accountId: 13118,
+        accountName: 'Yumna - Type TT',
+        accountCode: 'YUMNA-TT',
+        bills: [
+          bill({
+            billNumber: '412',
+            billAmount: 200000,
+            billDate: '2026-02-01',
+          }),
+        ],
+      }),
+    ];
+
+    const combined = combineFamilyAging(
+      accounts,
+      ['T', 'TT'],
+      new Date('2026-06-01T00:00:00.000Z'),
+    );
+
+    expect(combined).toHaveLength(1);
+    const family = combined[0];
+    expect(family.accountId).toBe(10307);
+    expect(family.memberAccountIds).toEqual([10307, 10339, 13118]);
+    expect(family.bills).toHaveLength(3);
+    expect(family.bills[0]).toMatchObject({
+      billNumber: '410',
+      finalBalance: 0,
+      daysStatus: { isFullyPaid: true },
+    });
+    expect(family.bills[1]).toMatchObject({
+      billNumber: '411',
+      billAmount: 680520,
+      finalBalance: 13118,
+      tierBreakdown: expect.stringContaining('T · 28% — 345,600'),
+    });
+    expect(family.bills[1].receipts).toEqual([
+      {
+        receivedDate: '2026-03-01',
+        receivedAmount: 667402,
+        balance: 13118,
+      },
+    ]);
+    expect(family.bills[2]).toMatchObject({
+      billNumber: '412',
+      finalBalance: 200000,
+    });
+    expect(family.totalOutstanding).toBe(213118);
+    expect(family.totalUnallocated).toBe(0);
+    expect(family.bills[1].tierBreakdown).toContain('20% — 334,920');
+  });
+});
