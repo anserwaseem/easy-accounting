@@ -844,6 +844,11 @@ async function main(): Promise<void> {
       chequeService.recordReceivedCheque(
         input as Parameters<ChequeService['recordReceivedCheque']>[0],
       ),
+    updateCheque: (input) =>
+      chequeService.updateCheque(
+        input as Parameters<ChequeService['updateCheque']>[0],
+      ),
+    reopenCheque: (chequeId) => chequeService.reopenCheque(chequeId as number),
     clearCheque: (input) =>
       chequeService.clearCheque(
         input as Parameters<ChequeService['clearCheque']>[0],

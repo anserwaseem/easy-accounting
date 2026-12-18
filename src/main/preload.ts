@@ -70,6 +70,7 @@ import type {
   ChequeStatus,
   RecordChequeInput,
   ClearChequeInput,
+  UpdateChequeInput,
 } from '../types';
 import type { AdvancedCapability } from '../core/advancedCapabilities';
 import type { PublishConfig, PublishConfigInput } from './utils/publishConfig';
@@ -639,6 +640,10 @@ const electronHandler = {
     ipcRenderer.invoke('cheque:showDueNotification', count) as Promise<void>,
   recordCheque: (input: RecordChequeInput) =>
     ipcRenderer.invoke('cheque:record', input) as Promise<number>,
+  updateCheque: (input: UpdateChequeInput) =>
+    ipcRenderer.invoke('cheque:update', input) as Promise<Cheque>,
+  reopenCheque: (chequeId: number) =>
+    ipcRenderer.invoke('cheque:reopen', chequeId) as Promise<Cheque>,
   clearCheque: (input: ClearChequeInput) =>
     ipcRenderer.invoke('cheque:clear', input) as Promise<Cheque>,
   markChequeBounced: (
