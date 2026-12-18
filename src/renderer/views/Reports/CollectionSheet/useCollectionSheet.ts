@@ -300,6 +300,18 @@ export const useCollectionSheet = () => {
   const selectedHead =
     charts.find((chart) => String(chart.id) === selectedChartId) ?? null;
 
+  const [chequesHeldByAccountId, setChequesHeldByAccountId] = useState<Record<
+    number,
+    number
+  > | null>(null);
+
+  const setIncludeChequesOverlay = useCallback(
+    (held: Record<number, number> | null) => {
+      setChequesHeldByAccountId(held);
+    },
+    [],
+  );
+
   const rows = useMemo(() => {
     if (!snapshot) return [];
     return buildCollectionSheetRows(
@@ -313,8 +325,9 @@ export const useCollectionSheet = () => {
       snapshot.tourBalances,
       snapshot.untoured,
       sortBy,
+      chequesHeldByAccountId,
     );
-  }, [snapshot, language, sortBy]);
+  }, [snapshot, language, sortBy, chequesHeldByAccountId]);
 
   const tours = snapshot?.tours ?? NO_TOURS;
   const showUntoured = snapshot?.untoured != null;
@@ -340,5 +353,7 @@ export const useCollectionSheet = () => {
     handleDateChange,
     refreshData,
     catalogReady,
+    accounts,
+    setIncludeChequesOverlay,
   };
 };
