@@ -22,8 +22,10 @@ import { Label } from '@/renderer/shad/ui/label';
 import { toast } from '@/renderer/shad/ui/use-toast';
 import VirtualSelect from '@/renderer/components/VirtualSelect';
 import { AppDateInput } from '@/renderer/components/AppDateInput';
+import { SuggestionInput } from '@/renderer/components/SuggestionInput';
 import { toLocalDateInputValue } from '@/renderer/lib/localDate';
 import { renderAccountTriggerValue } from './accountSelectUi';
+import { distinctChequeSuggestions } from './chequeFieldSuggestions';
 
 interface AllocDraft {
   key: string;
@@ -36,6 +38,8 @@ interface RecordChequeDialogProps {
   onOpenChange: (open: boolean) => void;
   charts: Chart[];
   accounts: Account[];
+  /** existing cheques, used only as bank/branch suggestions */
+  cheques?: Cheque[];
   onSaved: () => void;
   /** when set, dialog edits this cheque instead of recording a new one */
   cheque?: Cheque | null;
@@ -62,6 +66,7 @@ export const RecordChequeDialog: React.FC<RecordChequeDialogProps> = ({
   onOpenChange,
   charts,
   accounts,
+  cheques = [],
   onSaved,
   cheque = null,
 }) => {
@@ -91,6 +96,15 @@ export const RecordChequeDialog: React.FC<RecordChequeDialogProps> = ({
     () =>
       chartId == null ? [] : accounts.filter((a) => a.chartId === chartId),
     [accounts, chartId],
+  );
+
+  const bankSuggestions = useMemo(
+    () => distinctChequeSuggestions(cheques, 'bankName'),
+    [cheques],
+  );
+  const branchSuggestions = useMemo(
+    () => distinctChequeSuggestions(cheques, 'branchName', bankName),
+    [bankName, cheques],
   );
 
   const showActualClearance =
@@ -351,17 +365,19 @@ export const RecordChequeDialog: React.FC<RecordChequeDialogProps> = ({
           <div className="grid grid-cols-2 gap-3">
             <div className="grid gap-1.5">
               <Label>Drawer bank (optional)</Label>
-              <Input
+              <SuggestionInput
                 value={bankName}
-                onChange={(e) => setBankName(e.target.value)}
+                onChange={setBankName}
+                suggestions={bankSuggestions}
                 placeholder="Customer’s bank name"
               />
             </div>
             <div className="grid gap-1.5">
               <Label>Branch (optional)</Label>
-              <Input
+              <SuggestionInput
                 value={branchName}
-                onChange={(e) => setBranchName(e.target.value)}
+                onChange={setBranchName}
+                suggestions={branchSuggestions}
               />
             </div>
           </div>
