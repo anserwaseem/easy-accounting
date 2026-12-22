@@ -5,6 +5,7 @@ export interface BillsAgingLabels {
   combinedTitle: string;
   totalOutstanding: string;
   account: string;
+  accountName: string;
   accounts: string;
   family: string;
   families: string;
@@ -61,6 +62,7 @@ export const billsAgingLabels = (
       combinedTitle: 'مشترکہ بلوں کی عمر',
       totalOutstanding: 'کل واجب الادا',
       account: 'اکاؤنٹ',
+      accountName: 'اکاؤنٹ نام',
       accounts: 'اکاؤنٹس',
       family: 'خاندان',
       families: 'خاندان',
@@ -113,6 +115,7 @@ export const billsAgingLabels = (
     combinedTitle: 'Combined Bills Aging',
     totalOutstanding: 'Total outstanding',
     account: 'account',
+    accountName: 'Account Name',
     accounts: 'accounts',
     family: 'family',
     families: 'families',

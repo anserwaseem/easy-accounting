@@ -95,6 +95,7 @@ import {
 
 type BillsAgingExportRow = {
   accountCode?: number | string;
+  accountName?: string;
   headName?: string;
   billNumber: string;
   tierBreakdown?: string;
@@ -164,6 +165,13 @@ export const buildBillsAgingExportPayload = (
 
     return {
       accountCode: row.accountCode,
+      accountName: displayAgingAccountName(
+        {
+          accountName: row.accountName ?? '',
+          accountNameUrdu: row.accountNameUrdu,
+        },
+        language,
+      ),
       headName: showHeadNames
         ? displayAgingHeadName(row.headName, row.headNameUrdu, language)
         : undefined,
@@ -185,6 +193,13 @@ export const buildBillsAgingExportPayload = (
       header: language === 'ur' ? labels.account : 'Account',
       format: 'string',
       width: 18,
+    },
+    {
+      key: 'accountName',
+      header: labels.accountName,
+      format: 'string',
+      width: 28,
+      ...(language === 'ur' ? { readingOrder: 'rtl' as const } : {}),
     },
     ...(showHeadNames
       ? ([
@@ -239,6 +254,7 @@ export const buildBillsAgingExportPayload = (
     visibleColumns ??
     new Set([
       'accountCode',
+      'accountName',
       'headName',
       'billNumber',
       'tierBreakdown',
@@ -607,6 +623,7 @@ const BillsAgingPage = () => {
   const billsAgingColumnSpecs = useMemo(
     () => [
       { id: 'accountCode', label: 'Account' },
+      { id: 'accountName', label: 'Account Name' },
       { id: 'headName', label: 'Head' },
       { id: 'billNumber', label: 'Bill #' },
       { id: 'tierBreakdown', label: 'Tier Breakdown' },

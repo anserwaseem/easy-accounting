@@ -79,6 +79,8 @@ export interface BillsAging {
 export interface BillsAgingRow {
   accountCode?: number | string;
   accountName?: string;
+  /** optional Urdu print name; empty falls back to accountName */
+  accountNameUrdu?: string | null;
   phone1?: string;
   phone2?: string;
   /** agent head the account lives under; shown in the all-parties scope */

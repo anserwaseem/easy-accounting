@@ -14,6 +14,7 @@ import type { BillsAging, BillsAgingRow } from './types';
 import {
   agingStatusText,
   billsAgingLabels,
+  displayAgingAccountName,
   displayAgingHeadName,
   localizedAgingBillNumber,
   type BillsAgingLanguage,
@@ -51,6 +52,7 @@ export const buildBillsAgingRows = (
       allRows.push({
         accountCode: account.accountCode,
         accountName: account.accountName,
+        accountNameUrdu: account.accountNameUrdu,
         headName: account.headName,
         headNameUrdu: account.headNameUrdu,
         billNumber: localizedAgingBillNumber(bill.billNumber, language),
@@ -70,6 +72,7 @@ export const buildBillsAgingRows = (
       allRows.push({
         accountCode: account.accountCode,
         accountName: account.accountName,
+        accountNameUrdu: account.accountNameUrdu,
         headName: account.headName,
         headNameUrdu: account.headNameUrdu,
         billNumber: localizedAgingBillNumber('Unallocated Receipt', language),
@@ -87,6 +90,7 @@ export const buildBillsAgingRows = (
       allRows.push({
         accountCode: account.accountCode,
         accountName: account.accountName,
+        accountNameUrdu: account.accountNameUrdu,
         headName: account.headName,
         headNameUrdu: account.headNameUrdu,
         billNumber: `Unallocated Chq#${cheque.chequeNumber}`,
@@ -122,6 +126,7 @@ export const BillsAgingPrintTable: FC<BillsAgingPrintTableProps> = React.memo(
       visibleColumnsOption ??
       new Set([
         'accountCode',
+        'accountName',
         'billNumber',
         'tierBreakdown',
         'billDate',
@@ -146,6 +151,7 @@ export const BillsAgingPrintTable: FC<BillsAgingPrintTableProps> = React.memo(
 
     const labelSpan =
       (vc('accountCode') ? 1 : 0) +
+      (vc('accountName') ? 1 : 0) +
       (vc('billNumber') ? 1 : 0) +
       (showTierBreakdown ? 1 : 0) +
       (vc('billDate') ? 1 : 0) +
@@ -168,6 +174,7 @@ export const BillsAgingPrintTable: FC<BillsAgingPrintTableProps> = React.memo(
                   {language === 'ur' ? labels.account : 'Account'}
                 </TableCell>
               )}
+              {vc('accountName') && <TableCell>{labels.accountName}</TableCell>}
               {vc('billNumber') && <TableCell>{labels.billNumber}</TableCell>}
               {showTierBreakdown && (
                 <TableCell>{labels.tierBreakdown}</TableCell>
@@ -198,6 +205,17 @@ export const BillsAgingPrintTable: FC<BillsAgingPrintTableProps> = React.memo(
                           language,
                         )}`
                       : ''}
+                  </TableCell>
+                )}
+                {vc('accountName') && (
+                  <TableCell>
+                    {displayAgingAccountName(
+                      {
+                        accountName: row.accountName ?? '',
+                        accountNameUrdu: row.accountNameUrdu,
+                      },
+                      language,
+                    )}
                   </TableCell>
                 )}
                 {vc('billNumber') && <TableCell>{row.billNumber}</TableCell>}

@@ -187,8 +187,12 @@ describe('BillsAgingPage customer-first filters', () => {
 
     expect(payload.title).toBe('Combined Bills Aging');
     expect(payload.rows[0].tierBreakdown).toBe('20% — 100\nT · 28% — 200');
+    expect(payload.rows[0].accountName).toBe('Customer');
     expect(payload.columns.map((column) => column.key)).toContain(
       'tierBreakdown',
+    );
+    expect(payload.columns.map((column) => column.key)).not.toContain(
+      'accountName',
     );
     expect(
       payload.columns.find((column) => column.key === 'billDate')?.readingOrder,
@@ -389,6 +393,7 @@ describe('BillsAgingPage customer-first filters', () => {
           {
             accountId: 1,
             accountName: 'Customer',
+            accountNameUrdu: 'گاہک',
             accountCode: 'CUSTOMER',
             bills: [
               {
@@ -424,9 +429,16 @@ describe('BillsAgingPage customer-first filters', () => {
 
     expect(payload.title).toBe('بلوں کی عمر');
     expect(payload.rows[0].billNumber).toBe('ابتدائی بقایا');
+    expect(payload.rows[0].accountName).toBe('گاہک');
     expect(payload.rows[0].billDate).toBe('1 جنوری 2026');
     expect(payload.rows[0].daysStatus).toBe('5 مہینے سے زائد');
     expect(payload.columns.map((column) => column.header)).toContain('بل نمبر');
+    expect(payload.columns.map((column) => column.key)).toContain(
+      'accountName',
+    );
+    expect(
+      payload.columns.find((column) => column.key === 'accountName')?.header,
+    ).toBe('اکاؤنٹ نام');
     expect(
       payload.columns.find((column) => column.key === 'billDate')?.readingOrder,
     ).toBe('rtl');
