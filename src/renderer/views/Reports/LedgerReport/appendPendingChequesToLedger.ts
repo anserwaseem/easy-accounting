@@ -1,5 +1,5 @@
 import { effectivePendingAllocationAmount } from '@/lib/pendingChequeHeld';
-import { formatDisplayDate } from '@/lib/displayDate';
+import { formatLocalizedDisplayDate } from '@/lib/displayDate';
 import type { Cheque, LedgerView } from '@/types';
 import { BalanceType } from 'types';
 import { sortChequesByDueDate } from '../BillsAging/applyPendingChequesToAging';
@@ -26,8 +26,8 @@ const chequeNarration = (cheque: Cheque, language: 'en' | 'ur'): string => {
   const bank = cheque.bankName?.trim();
   const dueLabel = due
     ? language === 'ur'
-      ? `واجب الادا ${formatDisplayDate(due)}`
-      : `due ${formatDisplayDate(due)}`
+      ? `واجب الادا ${formatLocalizedDisplayDate(due, 'ur')}`
+      : `due ${formatLocalizedDisplayDate(due, 'en')}`
     : '';
   return [dueLabel, bank].filter(Boolean).join(' · ');
 };
@@ -73,14 +73,12 @@ export const appendPendingChequesToLedger = (
         id: -((cheque.id ?? index + 1) || index + 1),
         date: cheque.receivedDate,
         accountId: opts.accountId,
-        particulars:
-          language === 'ur'
-            ? `زیرِ التوا چیک #${number}`
-            : `Pending cheque #${number}`,
+        particulars: `Pending cheque #${number}`,
         debit: 0,
         credit,
         balance,
         balanceType,
+        chequeDueDate: cheque.expectedClearanceDate ?? null,
         journalSummary: {
           narration: chequeNarration(cheque, language),
         },

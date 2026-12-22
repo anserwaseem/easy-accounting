@@ -74,6 +74,7 @@ describe('appendPendingChequesToLedger', () => {
       balanceType: BalanceType.Dr,
       date: '2026-12-17',
       journalSummary: { narration: 'due 15 Jan, 2026' },
+      chequeDueDate: '2026-01-15',
     });
     expect(next[2]).toMatchObject({
       particulars: 'Pending cheque #LATE',
@@ -117,6 +118,27 @@ describe('appendPendingChequesToLedger', () => {
       { accountId: 2705, asOfDate: '2026-12-22' },
     );
     expect(next).toHaveLength(1);
+  });
+
+  it('keeps the cheque label in English and formats the Urdu due date like the date column', () => {
+    const next = appendPendingChequesToLedger(
+      [cashRow()],
+      [
+        cheque({
+          id: 1,
+          chequeNumber: 'D-82620776',
+          amount: 100,
+          expectedClearanceDate: '2026-12-18',
+        }),
+      ],
+      [2705],
+      { accountId: 2705, language: 'ur' },
+    );
+    expect(next[1]).toMatchObject({
+      particulars: 'Pending cheque #D-82620776',
+      chequeDueDate: '2026-12-18',
+      journalSummary: { narration: 'واجب الادا 18 دسمبر 2026' },
+    });
   });
 });
 

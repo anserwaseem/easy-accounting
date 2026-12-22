@@ -27,9 +27,9 @@ export const ledgerReportLabels = (
       balance: 'بقایا',
       balanceType: 'قسم',
       includeCheques: 'چیک شامل کریں',
-      chequesHeld: 'زیرِ التوا چیک',
-      netAfterCheques: 'چیک کے بعد بقایا',
-      pendingCheques: 'زیرِ التوا چیک',
+      chequesHeld: 'Cheques held',
+      netAfterCheques: 'Net after cheques',
+      pendingCheques: 'Pending cheques',
     };
   }
   return {

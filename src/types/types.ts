@@ -656,6 +656,8 @@ export type LedgerView = Prettify<
     journalSummary?: JournalNarrationSummary | null;
     /** consolidated customer-family tier breakdown for a grouped sale invoice */
     tierBreakdown?: string;
+    /** pending-cheque due date so Urdu narration can match the date column */
+    chequeDueDate?: string | null;
   }
 >;
 export type JournalView = Prettify<Journal & { amount: number }>;

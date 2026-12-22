@@ -7,7 +7,10 @@ import {
 import type { LedgerView } from '@/types';
 import { extractJournalIdFromParticulars } from '@/shared/journalParticulars';
 import { formatJournalDiscountLabel } from '@/lib/journalDiscountLabel';
-import { buildLocalizedDateHtml } from '@/lib/displayDate';
+import {
+  buildLocalizedDateHtml,
+  splitAroundLocalizedDisplayDate,
+} from '@/lib/displayDate';
 import { printStyles } from '../components/printStyles';
 import { formatLedgerParticularsForExport } from './formatLedgerParticulars';
 import { ledgerPrintStyles } from './ledgerPrintStyles';
@@ -59,6 +62,32 @@ const narrationLinesForRow = (row: LedgerView): string[] => {
   return lines;
 };
 
+/** print cheque due dates with the same LTR isolation as the date column */
+const narrationHtmlForRow = (
+  row: LedgerView,
+  language: 'en' | 'ur',
+  escapeHtml: (value: string) => string,
+): string =>
+  narrationLinesForRow(row)
+    .map((line, index) => {
+      if (index === 0 && row.chequeDueDate) {
+        const split = splitAroundLocalizedDisplayDate(
+          line,
+          row.chequeDueDate,
+          language,
+        );
+        if (split) {
+          return `${escapeHtml(split.before)}${buildLocalizedDateHtml(
+            row.chequeDueDate,
+            language,
+            escapeHtml,
+          )}${escapeHtml(split.after)}`;
+        }
+      }
+      return escapeHtml(line);
+    })
+    .join(' | ');
+
 const buildLedgerTableBodyHtml = (
   rows: LedgerView[],
   debitCreditZeroLabel: string,
@@ -87,11 +116,7 @@ const buildLedgerTableBodyHtml = (
             .join('<br/>')}</td>`,
         );
       if (visibleColumns.has('narration'))
-        cells.push(
-          `<td>${narrationLinesForRow(row)
-            .map((l) => escape(l))
-            .join(' | ')}</td>`,
-        );
+        cells.push(`<td>${narrationHtmlForRow(row, language, escape)}</td>`);
       if (visibleColumns.has('debit'))
         cells.push(
           `<td style="text-align:right">${escape(

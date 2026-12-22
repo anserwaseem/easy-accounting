@@ -136,7 +136,7 @@ export const LedgerTableBase: React.FC<LedgerTableBaseProps> = ({
         accessorFn: (row: LedgerView) =>
           row.journalSummary?.narration ??
           (extractJournalIdFromParticulars(row.particulars) ? 'journal' : ''),
-        cell: (info) => renderJournalCell(info, printMode),
+        cell: (info) => renderJournalCell(info, printMode, language),
         size: 200,
       },
       {

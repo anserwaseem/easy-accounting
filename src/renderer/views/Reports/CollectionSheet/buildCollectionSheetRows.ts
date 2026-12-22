@@ -195,7 +195,7 @@ export const collectionSheetHeaders = (
       tours: 'دورہ وار وصولی',
       tourBalance: 'دورے کے اختتام پر بقایا',
       untoured: 'بغیر دورہ وصولی',
-      chequesHeld: 'زیرِ التوا چیک',
+      chequesHeld: 'Pending cheques',
     };
   }
   return {

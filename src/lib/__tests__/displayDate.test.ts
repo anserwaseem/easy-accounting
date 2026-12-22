@@ -7,6 +7,7 @@ import {
   formatLocalizedDisplayDayMonth,
   getLocalizedDisplayDateParts,
   buildLocalizedDateHtml,
+  splitAroundLocalizedDisplayDate,
   displayDateTitle,
   parseStoredDate,
 } from '../displayDate';
@@ -170,5 +171,19 @@ describe('formatLocalizedDisplayDate', () => {
     expect(html).toBe(
       '<span dir="ltr">4</span> جنوری <span dir="ltr">2026</span>',
     );
+  });
+
+  it('splits narration around the localized due date', () => {
+    expect(
+      splitAroundLocalizedDisplayDate(
+        'واجب الادا 18 دسمبر 2026 · MEEZAN',
+        '2026-12-18',
+        'ur',
+      ),
+    ).toEqual({
+      before: 'واجب الادا ',
+      formatted: '18 دسمبر 2026',
+      after: ' · MEEZAN',
+    });
   });
 });

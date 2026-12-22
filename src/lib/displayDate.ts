@@ -260,6 +260,26 @@ export const formatLocalizedDisplayDate = (
 };
 
 /**
+ * Split narration around a localized date so UI/print can render that date
+ * with the same DateCell isolation as the ledger date column.
+ */
+export const splitAroundLocalizedDisplayDate = (
+  text: string,
+  raw: string | Date | null | undefined,
+  locale: DisplayDateLocale = 'en',
+): { before: string; formatted: string; after: string } | null => {
+  const formatted = formatLocalizedDisplayDate(raw, locale);
+  if (!formatted) return null;
+  const index = text.indexOf(formatted);
+  if (index < 0) return null;
+  return {
+    before: text.slice(0, index),
+    formatted,
+    after: text.slice(index + formatted.length),
+  };
+};
+
+/**
  * Compact day + month for narrow cells. English: `03 Feb`. Urdu: `3 ستمبر`
  * (same month names as the full localized date).
  */
