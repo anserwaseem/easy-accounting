@@ -18,6 +18,7 @@ import type {
   BillReceipt,
   UnallocatedReceipt,
 } from './types';
+import type { BillsAgingLanguage } from './billsAgingLabels';
 
 /** sentinel head meaning "accounts under every agent head" — the default scope */
 export const ALL_PARTIES_HEAD = 'All parties';
@@ -60,6 +61,8 @@ export const useBillsAging = () => {
   const [allAccounts, setAllAccounts] = useState<Account[]>([]);
   const allAccountsRef = useRef<Account[]>([]);
   allAccountsRef.current = allAccounts;
+  const chartsRef = useRef<Chart[]>([]);
+  chartsRef.current = charts;
 
   const [billsAging, setBillsAging] = useState<BillsAging>({
     headName: '',
@@ -71,6 +74,11 @@ export const useBillsAging = () => {
   const [selectedCustomerIds, setSelectedCustomerIds] = useState<number[]>([]);
   const [familyMode, setFamilyMode] = useState(
     () => loadSavedFilters(REPORT_FILTER_KEYS.billsAging).familyMode === true,
+  );
+  const [language, setLanguage] = useState<BillsAgingLanguage>(() =>
+    loadSavedFilters(REPORT_FILTER_KEYS.billsAging).language === 'ur'
+      ? 'ur'
+      : 'en',
   );
 
   const [itemTypes, setItemTypes] = useState<ItemType[]>([]);
@@ -458,13 +466,18 @@ export const useBillsAging = () => {
             totalUnallocated += unallocatedReceipts[uIdx].receivedAmount;
           }
 
+          const headChart = chartsRef.current.find(
+            (chart) => chart.name === account.headName,
+          );
           accounts.push({
             accountId: account.id,
             accountName: account.name,
+            accountNameUrdu: account.nameUrdu,
             accountCode: account.code,
             phone1: account.phone1,
             phone2: account.phone2,
             headName: account.headName,
+            headNameUrdu: headChart?.nameUrdu,
             bills,
             unallocatedReceipts,
             totalBillAmount,
@@ -595,12 +608,27 @@ export const useBillsAging = () => {
     setSelectedCustomerIds(ids);
   };
 
-  const handleFamilyModeChange = (enabled: boolean) => {
-    setFamilyMode(enabled);
+  const persistAgingFilters = (
+    nextFamilyMode: boolean,
+    nextLanguage: BillsAgingLanguage,
+  ) => {
     saveSavedFilters(
       REPORT_FILTER_KEYS.billsAging,
-      makeSavedState(undefined, undefined, { familyMode: enabled }),
+      makeSavedState(undefined, undefined, {
+        familyMode: nextFamilyMode,
+        language: nextLanguage,
+      }),
     );
+  };
+
+  const handleFamilyModeChange = (enabled: boolean) => {
+    setFamilyMode(enabled);
+    persistAgingFilters(enabled, language);
+  };
+
+  const handleLanguageChange = (next: BillsAgingLanguage) => {
+    setLanguage(next);
+    persistAgingFilters(familyMode, next);
   };
 
   const handleDateChange = (date: Date | undefined) => {
@@ -623,6 +651,8 @@ export const useBillsAging = () => {
     isAllParties,
     familyMode,
     handleFamilyModeChange,
+    language,
+    handleLanguageChange,
     startDate,
     selectedDate,
     charts,

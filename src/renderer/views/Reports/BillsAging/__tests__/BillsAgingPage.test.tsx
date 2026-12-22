@@ -131,7 +131,7 @@ describe('BillsAgingPage customer-first filters', () => {
     ).toBeInTheDocument();
     expect(window.electron.store.set).toHaveBeenCalledWith(
       'reports.billsAging.filters',
-      { familyMode: true },
+      { familyMode: true, language: 'en' },
     );
   });
 
@@ -351,5 +351,71 @@ describe('BillsAgingPage customer-first filters', () => {
     expect(options).toContain('Overdue: Oldest First');
     expect(options).toContain('Discount: Highest First');
     expect(options).toContain('Name (A–Z)');
+  });
+
+  it('switches the report body to Urdu and keeps cheque overlay labels English', async () => {
+    render(<BillsAgingPage />);
+    await screen.findByText('Bills Aging');
+
+    await act(async () => {
+      screen.getByRole('button', { name: 'اردو' }).click();
+    });
+
+    expect(
+      await screen.findByRole('heading', { name: 'بلوں کی عمر' }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText('کل واجب الادا')).toBeInTheDocument();
+    expect(window.electron.store.set).toHaveBeenCalledWith(
+      'reports.billsAging.filters',
+      { familyMode: false, language: 'ur' },
+    );
+  });
+
+  it('exports Urdu titles and status text', () => {
+    const payload = buildBillsAgingExportPayload(
+      {
+        headName: 'All parties',
+        asOfDate: '2026-06-01',
+        accounts: [
+          {
+            accountId: 1,
+            accountName: 'Customer',
+            accountCode: 'CUSTOMER',
+            bills: [
+              {
+                billNumber: 'Opening Balance',
+                billPercentage: '-',
+                billDate: '2026-01-01',
+                billAmount: 300,
+                receipts: [],
+                finalBalance: 300,
+                daysStatus: {
+                  isFullyPaid: false,
+                  days: 151,
+                  months: 5,
+                  remainingDays: 0,
+                },
+              },
+            ],
+            unallocatedReceipts: [],
+            totalBillAmount: 300,
+            totalReceived: 0,
+            totalOutstanding: 300,
+            totalUnallocated: 0,
+          },
+        ],
+      },
+      false,
+      false,
+      ALL_PARTIES_HEAD,
+      new Date('2026-01-01T00:00:00.000Z'),
+      new Date('2026-06-01T00:00:00.000Z'),
+      'ur',
+    );
+
+    expect(payload.title).toBe('بلوں کی عمر');
+    expect(payload.rows[0].billNumber).toBe('ابتدائی بقایا');
+    expect(payload.rows[0].daysStatus).toBe('5 مہینے سے زائد');
+    expect(payload.columns.map((column) => column.header)).toContain('بل نمبر');
   });
 });

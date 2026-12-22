@@ -46,11 +46,15 @@ export interface UnallocatedCheque {
 export interface BillsAgingAccount {
   accountId: number;
   accountName: string;
+  /** optional Urdu print name; empty falls back to accountName */
+  accountNameUrdu?: string | null;
   accountCode?: number | string;
   phone1?: string;
   phone2?: string;
   /** agent head the account lives under; shown in the all-parties scope */
   headName?: string;
+  /** optional Urdu head name; empty falls back to headName */
+  headNameUrdu?: string | null;
   /** source accounts represented by a Combined family section */
   memberAccountIds?: number[];
   /** typed account labels shown under a Combined family heading */
@@ -79,6 +83,7 @@ export interface BillsAgingRow {
   phone2?: string;
   /** agent head the account lives under; shown in the all-parties scope */
   headName?: string;
+  headNameUrdu?: string | null;
   billNumber: string;
   billDate: string;
   billPercentage: number | string;

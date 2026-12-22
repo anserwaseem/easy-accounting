@@ -335,7 +335,7 @@ describe('useBillsAging family mode', () => {
     ).toEqual([3001, 3002]);
     expect(window.electron.store.set).toHaveBeenCalledWith(
       'reports.billsAging.filters',
-      { familyMode: true },
+      { familyMode: true, language: 'en' },
     );
   });
 });

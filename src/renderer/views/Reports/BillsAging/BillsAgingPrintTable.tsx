@@ -7,14 +7,17 @@ import {
   TableRow,
   TableFooter,
 } from 'renderer/shad/ui/table';
-import {
-  getFormattedCurrencyInt,
-  getFixedNumber,
-  formatDaysDuration,
-} from 'renderer/lib/utils';
+import { getFormattedCurrencyInt, getFixedNumber } from 'renderer/lib/utils';
 import { formatJournalDiscountLabel } from '@/lib/journalDiscountLabel';
-import { formatDisplayDate } from '@/lib/displayDate';
+import { DateCell } from '@/renderer/components/common/DateCell';
 import type { BillsAging, BillsAgingRow } from './types';
+import {
+  agingStatusText,
+  billsAgingLabels,
+  displayAgingHeadName,
+  localizedAgingBillNumber,
+  type BillsAgingLanguage,
+} from './billsAgingLabels';
 import './PrintStyles.css';
 
 interface BillsAgingPrintTableProps {
@@ -25,11 +28,13 @@ interface BillsAgingPrintTableProps {
   showHeadNames?: boolean;
   /** visible column ids; defaults to every column when omitted */
   visibleColumns?: ReadonlySet<string>;
+  language?: BillsAgingLanguage;
 }
 
 export const buildBillsAgingRows = (
   billsAging: BillsAging,
   hideZeroRows = false,
+  language: BillsAgingLanguage = 'en',
 ): BillsAgingRow[] => {
   const { accounts } = billsAging;
 
@@ -47,7 +52,8 @@ export const buildBillsAgingRows = (
         accountCode: account.accountCode,
         accountName: account.accountName,
         headName: account.headName,
-        billNumber: bill.billNumber,
+        headNameUrdu: account.headNameUrdu,
+        billNumber: localizedAgingBillNumber(bill.billNumber, language),
         billDate: bill.billDate,
         billPercentage: bill.billPercentage,
         tierBreakdown: bill.tierBreakdown,
@@ -65,7 +71,8 @@ export const buildBillsAgingRows = (
         accountCode: account.accountCode,
         accountName: account.accountName,
         headName: account.headName,
-        billNumber: 'Unallocated Receipt',
+        headNameUrdu: account.headNameUrdu,
+        billNumber: localizedAgingBillNumber('Unallocated Receipt', language),
         billDate: receipt.receivedDate,
         billPercentage: '-',
         balance: -receipt.receivedAmount,
@@ -81,6 +88,7 @@ export const buildBillsAgingRows = (
         accountCode: account.accountCode,
         accountName: account.accountName,
         headName: account.headName,
+        headNameUrdu: account.headNameUrdu,
         billNumber: `Unallocated Chq#${cheque.chequeNumber}`,
         billDate: cheque.dueDate || '-',
         billPercentage: '-',
@@ -102,10 +110,12 @@ export const BillsAgingPrintTable: FC<BillsAgingPrintTableProps> = React.memo(
     hideStatus = false,
     showHeadNames = false,
     visibleColumns: visibleColumnsOption,
+    language = 'en',
   }: BillsAgingPrintTableProps) => {
+    const labels = billsAgingLabels(language);
     const allRows = useMemo(
-      () => buildBillsAgingRows(billsAging, hideZeroRows),
-      [billsAging, hideZeroRows],
+      () => buildBillsAgingRows(billsAging, hideZeroRows, language),
+      [billsAging, hideZeroRows, language],
     );
 
     const visibleColumns =
@@ -142,27 +152,37 @@ export const BillsAgingPrintTable: FC<BillsAgingPrintTableProps> = React.memo(
       (vc('billPercentage') ? 1 : 0);
 
     return (
-      <div className="overflow-x-auto">
+      <div
+        className="overflow-x-auto"
+        dir={language === 'ur' ? 'rtl' : 'ltr'}
+        lang={language === 'ur' ? 'ur' : 'en'}
+      >
         <Table
           className="border-collapse bills-aging-print-table print-tfoot-no-repeat"
           style={{ width: 'auto', maxWidth: '100%' }}
         >
           <TableHeader>
             <TableRow>
-              {vc('accountCode') && <TableCell>Account</TableCell>}
-              {vc('billNumber') && <TableCell>Bill #</TableCell>}
-              {showTierBreakdown && <TableCell>Tier Breakdown</TableCell>}
-              {vc('billDate') && <TableCell>Bill Date</TableCell>}
+              {vc('accountCode') && (
+                <TableCell>
+                  {language === 'ur' ? labels.account : 'Account'}
+                </TableCell>
+              )}
+              {vc('billNumber') && <TableCell>{labels.billNumber}</TableCell>}
+              {showTierBreakdown && (
+                <TableCell>{labels.tierBreakdown}</TableCell>
+              )}
+              {vc('billDate') && <TableCell>{labels.billDate}</TableCell>}
               {vc('billPercentage') && <TableCell>%</TableCell>}
               {vc('balance') && (
                 <TableCell
                   className="text-right"
                   style={{ padding: '0.5px 4px' }}
                 >
-                  Balance
+                  {labels.balance}
                 </TableCell>
               )}
-              {showDaysStatus && <TableCell>Days Status</TableCell>}
+              {showDaysStatus && <TableCell>{labels.daysStatus}</TableCell>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -171,7 +191,13 @@ export const BillsAgingPrintTable: FC<BillsAgingPrintTableProps> = React.memo(
                 {vc('accountCode') && (
                   <TableCell>
                     {row.accountCode}
-                    {showHeadNames && row.headName ? ` — ${row.headName}` : ''}
+                    {showHeadNames && row.headName
+                      ? ` — ${displayAgingHeadName(
+                          row.headName,
+                          row.headNameUrdu,
+                          language,
+                        )}`
+                      : ''}
                   </TableCell>
                 )}
                 {vc('billNumber') && <TableCell>{row.billNumber}</TableCell>}
@@ -181,7 +207,13 @@ export const BillsAgingPrintTable: FC<BillsAgingPrintTableProps> = React.memo(
                   </TableCell>
                 )}
                 {vc('billDate') && (
-                  <TableCell>{formatDisplayDate(row.billDate)}</TableCell>
+                  <TableCell>
+                    {row.billDate === '-' ? (
+                      '-'
+                    ) : (
+                      <DateCell value={row.billDate} language={language} />
+                    )}
+                  </TableCell>
                 )}
                 {vc('billPercentage') && (
                   <TableCell>
@@ -201,17 +233,7 @@ export const BillsAgingPrintTable: FC<BillsAgingPrintTableProps> = React.memo(
                 {showDaysStatus && (
                   <TableCell>
                     {row.daysStatus ? (
-                      <span>
-                        {row.daysStatus.isFullyPaid
-                          ? `Cleared in ${formatDaysDuration(
-                              row.daysStatus.months,
-                              row.daysStatus.remainingDays,
-                            )}`
-                          : `Overdue by ${formatDaysDuration(
-                              row.daysStatus.months,
-                              row.daysStatus.remainingDays,
-                            )}`}
-                      </span>
+                      <span>{agingStatusText(row.daysStatus, language)}</span>
                     ) : (
                       '-'
                     )}
@@ -224,7 +246,7 @@ export const BillsAgingPrintTable: FC<BillsAgingPrintTableProps> = React.memo(
             <TableRow>
               {labelSpan > 0 ? (
                 <TableCell colSpan={labelSpan} className="text-right">
-                  Total Balance:
+                  {labels.totalBalance}:
                 </TableCell>
               ) : null}
               {vc('balance') && (

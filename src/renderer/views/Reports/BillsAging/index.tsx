@@ -4,9 +4,9 @@ import { uniq } from 'lodash';
 import { Button } from 'renderer/shad/ui/button';
 import { Download, Printer, SlidersHorizontal, RefreshCw } from 'lucide-react';
 import {
+  cn,
   getFormattedCurrencyInt,
   getFixedNumber,
-  formatDaysDuration,
 } from 'renderer/lib/utils';
 import {
   loadIncludeCheques,
@@ -68,7 +68,7 @@ import {
   sortAccountFamiliesByLabel,
   sortAccountsKeepingFamiliesTogether,
 } from '@/renderer/lib/accountFamilySort';
-import { formatDisplayDate } from '@/lib/displayDate';
+import { formatLocalizedDisplayDate } from '@/lib/displayDate';
 import { ReportColumnsMenu } from '@/renderer/components/ReportColumnsMenu';
 import { useReportColumnVisibility } from '@/renderer/hooks/useReportColumnVisibility';
 import {
@@ -85,6 +85,13 @@ import {
 import { printBillsAgingIframe } from './printBillsAging';
 import { withBillsSubset } from './accountTotals';
 import { combineFamilyAging } from './combineFamilyAging';
+import {
+  agingStatusText,
+  billsAgingLabels,
+  displayAgingAccountName,
+  displayAgingHeadName,
+  type BillsAgingLanguage,
+} from './billsAgingLabels';
 
 type BillsAgingExportRow = {
   accountCode?: number | string;
@@ -109,6 +116,7 @@ export const buildBillsAgingExportPayload = (
   let startDate: Date | undefined;
   let selectedDate: Date | undefined;
   let visibleColumns: ReadonlySet<string> | undefined;
+  let language: BillsAgingLanguage = 'en';
   for (const arg of rest) {
     if (arg instanceof Date) {
       if (!startDate) startDate = arg;
@@ -117,8 +125,11 @@ export const buildBillsAgingExportPayload = (
       visibleColumns = arg as ReadonlySet<string>;
     } else if (Array.isArray(arg)) {
       visibleColumns = new Set(arg.map((value) => String(value)));
+    } else if (arg === 'en' || arg === 'ur') {
+      language = arg;
     }
   }
+  const labels = billsAgingLabels(language);
   if (
     startDate &&
     selectedDate &&
@@ -132,6 +143,7 @@ export const buildBillsAgingExportPayload = (
   const rowsBase: BillsAgingRow[] = buildBillsAgingRows(
     billsAgingData,
     hideZero,
+    language,
   );
 
   // all-parties exports carry the agent head so the per-agent split stays
@@ -147,21 +159,20 @@ export const buildBillsAgingExportPayload = (
   const rows: BillsAgingExportRow[] = rowsBase.map((row) => {
     let daysStatusText = '';
     if (!hideStatus && row.daysStatus) {
-      const duration = formatDaysDuration(
-        row.daysStatus.months,
-        row.daysStatus.remainingDays,
-      );
-      daysStatusText = row.daysStatus.isFullyPaid
-        ? `Cleared in ${duration}`
-        : `Overdue by ${duration}`;
+      daysStatusText = agingStatusText(row.daysStatus, language);
     }
 
     return {
       accountCode: row.accountCode,
-      headName: showHeadNames ? row.headName : undefined,
+      headName: showHeadNames
+        ? displayAgingHeadName(row.headName, row.headNameUrdu, language)
+        : undefined,
       billNumber: row.billNumber,
       tierBreakdown: row.tierBreakdown,
-      billDate: formatDisplayDate(row.billDate),
+      billDate:
+        row.billDate === '-'
+          ? '-'
+          : formatLocalizedDisplayDate(row.billDate, language),
       billPercentage: formatJournalDiscountLabel(row.billPercentage),
       balance: row.balance,
       daysStatus: daysStatusText,
@@ -169,32 +180,47 @@ export const buildBillsAgingExportPayload = (
   });
 
   const columns: ReportExportPayload<BillsAgingExportRow>['columns'] = [
-    { key: 'accountCode', header: 'Account', format: 'string', width: 18 },
+    {
+      key: 'accountCode',
+      header: language === 'ur' ? labels.account : 'Account',
+      format: 'string',
+      width: 18,
+    },
     ...(showHeadNames
       ? ([
-          { key: 'headName', header: 'Head', format: 'string', width: 20 },
+          {
+            key: 'headName',
+            header: labels.head,
+            format: 'string',
+            width: 20,
+          },
         ] as ReportExportPayload<BillsAgingExportRow>['columns'])
       : []),
-    { key: 'billNumber', header: 'Bill #', format: 'string', width: 14 },
+    {
+      key: 'billNumber',
+      header: labels.billNumber,
+      format: 'string',
+      width: 14,
+    },
     ...(familyMode
       ? ([
           {
             key: 'tierBreakdown',
-            header: 'Tier Breakdown',
+            header: labels.tierBreakdown,
             format: 'string',
             width: 28,
           },
         ] as ReportExportPayload<BillsAgingExportRow>['columns'])
       : []),
-    { key: 'billDate', header: 'Bill Date', format: 'string', width: 12 },
+    { key: 'billDate', header: labels.billDate, format: 'string', width: 12 },
     { key: 'billPercentage', header: '%', format: 'string', width: 8 },
-    { key: 'balance', header: 'Balance', format: 'currency', width: 14 },
+    { key: 'balance', header: labels.balance, format: 'currency', width: 14 },
   ];
 
   if (!hideStatus) {
     columns.push({
       key: 'daysStatus',
-      header: 'Days Status',
+      header: labels.daysStatus,
       format: 'string',
       width: 18,
     });
@@ -216,10 +242,20 @@ export const buildBillsAgingExportPayload = (
     vc.has(String(column.key)),
   );
 
-  const title = familyMode ? 'Combined Bills Aging' : 'Bills Aging';
-  const subtitle = `${
-    familyMode ? 'Combined report' : 'Report'
-  } for ${selectedHead} on ${formatDisplayDate(selectedDate as Date)}`;
+  const title = familyMode ? labels.combinedTitle : labels.title;
+  const exportHead =
+    selectedHead === ALL_PARTIES_HEAD ? labels.allParties : selectedHead;
+  const subtitle =
+    language === 'ur'
+      ? `${title} ${labels.reportFor} ${exportHead} ${
+          labels.onDate
+        } ${formatLocalizedDisplayDate(selectedDate as Date, language)}`
+      : `${
+          familyMode ? 'Combined report' : 'Report'
+        } for ${selectedHead} on ${formatLocalizedDisplayDate(
+          selectedDate as Date,
+          language,
+        )}`;
 
   // sum of the Balance column so Excel gets an auto-sum total row
   const totalBalance = rows.reduce((sum, row) => sum + (row.balance ?? 0), 0);
@@ -228,7 +264,8 @@ export const buildBillsAgingExportPayload = (
   );
   const footerRow: Partial<BillsAgingExportRow> = { balance: totalBalance };
   if (labelColumn) {
-    (footerRow as Record<string, unknown>)[String(labelColumn.key)] = 'Total';
+    (footerRow as Record<string, unknown>)[String(labelColumn.key)] =
+      labels.total;
   }
 
   return {
@@ -269,8 +306,11 @@ const BillsAgingPage = () => {
     handleCustomerFilterChange,
     familyMode,
     handleFamilyModeChange,
+    language,
+    handleLanguageChange,
     allPartiesOptions,
   } = useBillsAging();
+  const labels = billsAgingLabels(language);
 
   const [hideAllFilters, setHideAllFilters] = useState(false);
   const [hideZeroRows, setHideZeroRows] = useState(false);
@@ -530,7 +570,8 @@ const BillsAgingPage = () => {
           const base = members.find(
             (member) => !isTypedPartyAccount(member, typingContext),
           );
-          return (base ?? members[0])?.accountName?.toString()?.trim() || '';
+          const member = base ?? members[0];
+          return member ? displayAgingAccountName(member, language).trim() : '';
         },
         'asc',
       );
@@ -551,6 +592,7 @@ const BillsAgingPage = () => {
     sortBy,
     itemTypes,
     typingContext,
+    language,
   ]);
 
   const billsAgingColumnSpecs = useMemo(
@@ -644,6 +686,7 @@ const BillsAgingPage = () => {
         selectedDate,
         visibleBillsAgingColumns,
         familyMode,
+        language,
       );
       exportReportToExcel(payload);
       toast({
@@ -669,6 +712,7 @@ const BillsAgingPage = () => {
     selectedDate,
     visibleBillsAgingColumns,
     familyMode,
+    language,
   ]);
 
   const heldForAccount = useCallback(
@@ -695,6 +739,7 @@ const BillsAgingPage = () => {
       showHeadNames: isAllParties,
       includeCheques,
       heldForAccount,
+      language,
     }),
     [
       billsAging,
@@ -704,6 +749,7 @@ const BillsAgingPage = () => {
       isAllParties,
       includeCheques,
       heldForAccount,
+      language,
     ],
   );
 
@@ -761,7 +807,7 @@ const BillsAgingPage = () => {
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/40">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <h1 className="title-new truncate">
-                {familyMode ? 'Combined Bills Aging' : 'Bills Aging'}
+                {familyMode ? labels.combinedTitle : labels.title}
               </h1>
               <div
                 className="flex items-center gap-1"
@@ -787,16 +833,42 @@ const BillsAgingPage = () => {
                   Combined
                 </Button>
               </div>
+              <div className="flex rounded-md border">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={language === 'en' ? 'default' : 'ghost'}
+                  className={cn(
+                    'rounded-r-none',
+                    language === 'en' && 'pointer-events-none',
+                  )}
+                  onClick={() => handleLanguageChange('en')}
+                >
+                  Eng
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={language === 'ur' ? 'default' : 'ghost'}
+                  className={cn(
+                    'rounded-l-none',
+                    language === 'ur' && 'pointer-events-none',
+                  )}
+                  onClick={() => handleLanguageChange('ur')}
+                >
+                  اردو
+                </Button>
+              </div>
               {!isLoading && (
                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-muted text-muted-foreground border">
                   {visibleAccounts.length}{' '}
                   {familyMode
                     ? visibleAccounts.length === 1
-                      ? 'family'
-                      : 'families'
+                      ? labels.family
+                      : labels.families
                     : visibleAccounts.length === 1
-                    ? 'account'
-                    : 'accounts'}
+                    ? labels.account
+                    : labels.accounts}
                 </span>
               )}
             </div>
@@ -809,7 +881,7 @@ const BillsAgingPage = () => {
                 <div className="flex min-w-0 flex-wrap items-stretch gap-2">
                   <div className="flex min-w-0 flex-col rounded-lg border bg-card/80 px-2.5 py-1.5">
                     <span className="text-[10px] font-semibold leading-tight tracking-normal text-muted-foreground">
-                      Total outstanding
+                      {labels.totalOutstanding}
                     </span>
                     <span
                       className={`mt-0.5 text-[15px] font-semibold leading-tight tabular-nums ${totalColor}`}
@@ -1423,7 +1495,7 @@ const BillsAgingPage = () => {
           {!isLoading && isAllParties && headSubtotals.length > 1 && (
             <div className="print:hidden flex flex-wrap items-center gap-1.5 pt-1">
               <span className="text-muted-foreground text-xs font-semibold tracking-normal mr-1">
-                By Head:
+                {labels.byHead}:
               </span>
               {headSubtotals.map(([head, amount]) => (
                 <div
@@ -1431,7 +1503,12 @@ const BillsAgingPage = () => {
                   className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-muted/60 border border-border/60 text-xs"
                 >
                   <span className="text-muted-foreground font-medium">
-                    {head}:
+                    {displayAgingHeadName(
+                      head,
+                      charts.find((chart) => chart.name === head)?.nameUrdu,
+                      language,
+                    )}
+                    :
                   </span>
                   <span className="font-semibold font-mono text-foreground">
                     {getFormattedCurrencyInt(amount, {
@@ -1446,10 +1523,22 @@ const BillsAgingPage = () => {
       }
     >
       {/* Title that shows when printing */}
-      <div className="hidden print:block mb-4 print-header">
-        <h1 className="text-left font-semibold text-2xl mb-1">
-          {familyMode ? 'Combined Bills Aging' : 'Bills Aging'} for{' '}
-          {selectedHead} on {formatDisplayDate(selectedDate)}
+      <div
+        className="hidden print:block mb-4 print-header"
+        data-bills-aging-language={language}
+        dir={language === 'ur' ? 'rtl' : 'ltr'}
+        lang={language === 'ur' ? 'ur' : 'en'}
+      >
+        <h1 className="text-start font-semibold text-2xl mb-1">
+          {familyMode ? labels.combinedTitle : labels.title} {labels.reportFor}{' '}
+          {selectedHead === ALL_PARTIES_HEAD
+            ? labels.allParties
+            : displayAgingHeadName(
+                selectedHead,
+                charts.find((chart) => chart.name === selectedHead)?.nameUrdu,
+                language,
+              )}{' '}
+          {labels.onDate} {formatLocalizedDisplayDate(selectedDate, language)}
         </h1>
       </div>
 
@@ -1459,10 +1548,28 @@ const BillsAgingPage = () => {
       ) : visibleAccounts.length === 0 ? (
         <EmptyState
           message={
-            infoMessage ||
-            (isAllParties
-              ? 'No accounts found for the selected customers.'
-              : 'No accounts found for this head.')
+            infoMessage
+              ? language === 'ur'
+                ? `${labels.noEntriesFor} ${
+                    isAllParties
+                      ? labels.allParties
+                      : displayAgingHeadName(
+                          selectedHead,
+                          charts.find((chart) => chart.name === selectedHead)
+                            ?.nameUrdu,
+                          language,
+                        )
+                  } ${labels.duringPeriod} ${formatLocalizedDisplayDate(
+                    startDate,
+                    language,
+                  )} ${labels.to} ${formatLocalizedDisplayDate(
+                    selectedDate,
+                    language,
+                  )}`
+                : infoMessage
+              : isAllParties
+              ? labels.noAccountsForCustomers
+              : labels.noAccountsForHead
           }
         />
       ) : (
@@ -1472,18 +1579,26 @@ const BillsAgingPage = () => {
           }`}
         >
           {/* Screen Display - Original Complex Layout */}
-          <div className="flex min-h-0 flex-1 flex-col print:hidden">
+          <div
+            className="flex min-h-0 flex-1 flex-col print:hidden"
+            dir={language === 'ur' ? 'rtl' : 'ltr'}
+          >
             <BillsAgingTables {...tableProps} />
           </div>
 
           {/* Print Display - Flat Excel-like Table */}
-          <div className="hidden print:block" aria-hidden="true">
+          <div
+            className="hidden print:block"
+            aria-hidden="true"
+            dir={language === 'ur' ? 'rtl' : 'ltr'}
+          >
             <BillsAgingPrintTable
               {...{
                 ...tableProps,
                 hideStatus,
                 showHeadNames: selectionSpansHeads,
                 visibleColumns: visibleBillsAgingColumns,
+                language,
               }}
             />
           </div>
