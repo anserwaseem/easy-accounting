@@ -4,6 +4,7 @@ import {
   displayAgingAccountName,
   displayAgingCity,
   localizedAgingBillNumber,
+  markRepeatedAgingCities,
 } from '../billsAgingLabels';
 
 describe('billsAgingLabels', () => {
@@ -50,6 +51,7 @@ describe('billsAgingLabels', () => {
     expect(labels.received).toBe('وصولی');
     expect(labels.accountCode).toBe('اکاؤنٹ کوڈ');
     expect(labels.city).toBe('شہر');
+    expect(labels.byHead).toBe('By Head');
   });
 
   it('falls back to the English city when Urdu is missing', () => {
@@ -62,5 +64,27 @@ describe('billsAgingLabels', () => {
     expect(displayAgingCity({ city: 'Lahore', cityUrdu: 'لاہور' }, 'en')).toBe(
       'Lahore',
     );
+  });
+
+  it('marks a repeated city with // and leaves a blank city blank', () => {
+    const rows: Array<{
+      city: string;
+      cityUrdu: string;
+      cityDisplay?: string;
+    }> = [
+      { city: 'Lahore', cityUrdu: 'لاہور' },
+      { city: 'Lahore', cityUrdu: 'لاہور' },
+      { city: '', cityUrdu: '' },
+      { city: 'Lahore', cityUrdu: 'لاہور' },
+      { city: 'Karachi', cityUrdu: 'کراچی' },
+    ];
+    markRepeatedAgingCities(rows, 'ur');
+    expect(rows.map((row) => row.cityDisplay)).toEqual([
+      'لاہور',
+      '//',
+      '',
+      'لاہور',
+      'کراچی',
+    ]);
   });
 });

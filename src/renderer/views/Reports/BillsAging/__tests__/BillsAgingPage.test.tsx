@@ -365,6 +365,7 @@ describe('BillsAgingPage customer-first filters', () => {
     expect(options).toContain('Overdue: Oldest First');
     expect(options).toContain('Discount: Highest First');
     expect(options).toContain('Name (A–Z)');
+    expect(options).toContain('City (A–Z)');
   });
 
   it('switches the report body to Urdu and keeps cheque overlay labels English', async () => {
@@ -415,11 +416,25 @@ describe('BillsAgingPage customer-first filters', () => {
                   remainingDays: 0,
                 },
               },
+              {
+                billNumber: '12',
+                billPercentage: '-',
+                billDate: '2026-02-01',
+                billAmount: 100,
+                receipts: [],
+                finalBalance: 100,
+                daysStatus: {
+                  isFullyPaid: false,
+                  days: 120,
+                  months: 4,
+                  remainingDays: 0,
+                },
+              },
             ],
             unallocatedReceipts: [],
-            totalBillAmount: 300,
+            totalBillAmount: 400,
             totalReceived: 0,
-            totalOutstanding: 300,
+            totalOutstanding: 400,
             totalUnallocated: 0,
           },
         ],
@@ -439,6 +454,7 @@ describe('BillsAgingPage customer-first filters', () => {
     expect(payload.rows[0].billNumber).toBe('ابتدائی بقایا');
     expect(payload.rows[0].accountName).toBe('گاہک');
     expect(payload.rows[0].city).toBe('لاہور');
+    expect(payload.rows[1].city).toBe('//');
     expect(
       payload.columns.find((column) => column.key === 'city')?.header,
     ).toBe('شہر');

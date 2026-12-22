@@ -173,6 +173,13 @@ function buildWorksheet<T extends Record<string, unknown>>(
         applyReadingOrder(ws.getRow(r + 1).getCell(c + 1), col.readingOrder);
       }
     }
+    // repeated-city marker stays readable but quiet, same as the printed sheet
+    for (let r = dataStartRow; r < aoa.length; r++) {
+      const cell = ws.getRow(r + 1).getCell(c + 1);
+      if (cell.value === '//') {
+        cell.font = { ...cell.font, color: { argb: 'FFBDBDBD' } };
+      }
+    }
   });
 
   if (payload.columns.some((col) => col.width != null)) {

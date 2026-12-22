@@ -138,13 +138,14 @@ export function sortAccountFamiliesByLabel<T extends AccountLikeForFamilySort>(
   itemTypeNames: string[],
   getFamilyLabel: (members: T[]) => string,
   direction: 'asc' | 'desc' = 'asc',
+  locale?: string,
 ): T[] {
   if (accounts.length < 2) return [...accounts];
   const mutable = [...accounts];
   const ctx = buildPartyTypingContext(mutable, itemTypeNames);
 
   return sortFamilyGroups(mutable, ctx, getFamilyLabel, (labelA, labelB) => {
-    const diff = labelA.localeCompare(labelB, undefined, {
+    const diff = labelA.localeCompare(labelB, locale, {
       sensitivity: 'base',
     });
     return direction === 'desc' ? -diff : diff;

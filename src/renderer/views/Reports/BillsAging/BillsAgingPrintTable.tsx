@@ -17,6 +17,8 @@ import {
   displayAgingAccountName,
   displayAgingCity,
   displayAgingHeadName,
+  markRepeatedAgingCities,
+  REPEATED_CITY,
   localizedAgingBillNumber,
   type BillsAgingLanguage,
 } from './billsAgingLabels';
@@ -48,6 +50,7 @@ export const buildBillsAgingRows = (
       ? account.bills.filter((b) => getFixedNumber(b.finalBalance, 0) !== 0)
       : account.bills;
     const accountFields = {
+      accountId: account.accountId,
       accountCode: account.accountCode,
       accountName: account.accountName,
       accountNameUrdu: account.accountNameUrdu,
@@ -102,6 +105,7 @@ export const buildBillsAgingRows = (
     });
   });
 
+  markRepeatedAgingCities(allRows, language);
   return allRows;
 };
 
@@ -190,8 +194,12 @@ export const BillsAgingPrintTable: FC<BillsAgingPrintTableProps> = React.memo(
             </TableRow>
           </TableHeader>
           <TableBody>
-            {allRows.map((row) => (
-              <TableRow key={`row-${row.sortKey}`}>
+            {allRows.map((row, index) => (
+              <TableRow
+                key={`row-${row.accountId ?? 'account'}-${index}-${
+                  row.sortKey ?? ''
+                }`}
+              >
                 {vc('accountCode') && (
                   <TableCell>
                     {row.accountCode}
@@ -216,11 +224,18 @@ export const BillsAgingPrintTable: FC<BillsAgingPrintTableProps> = React.memo(
                   </TableCell>
                 )}
                 {vc('city') && (
-                  <TableCell>
-                    {displayAgingCity(
-                      { city: row.city, cityUrdu: row.cityUrdu },
-                      language,
-                    )}
+                  <TableCell
+                    className={
+                      row.cityDisplay === REPEATED_CITY
+                        ? 'aging-city-repeat'
+                        : undefined
+                    }
+                  >
+                    {row.cityDisplay ??
+                      displayAgingCity(
+                        { city: row.city, cityUrdu: row.cityUrdu },
+                        language,
+                      )}
                   </TableCell>
                 )}
                 {vc('billNumber') && <TableCell>{row.billNumber}</TableCell>}

@@ -105,7 +105,7 @@ export const billsAgingLabels = (
       tierBreakdown: 'درجہ وار تقسیم',
       total: 'کل',
       totalBalance: 'کل بقایا',
-      byHead: 'ہیڈ کے مطابق',
+      byHead: 'By Head',
       reportFor: 'برائے',
       onDate: 'بتاریخ',
       noAccountsForCustomers: 'منتخب گاہکوں کے لیے کوئی اکاؤنٹ نہیں ملا۔',
@@ -250,6 +250,29 @@ export const displayAgingCity = (
     if (urdu) return urdu;
   }
   return trimmed(account.city);
+};
+
+/** repeated city on the next print/export row, matching the collection sheet */
+export const REPEATED_CITY = '//';
+
+export const markRepeatedAgingCities = (
+  rows: Array<{
+    city?: string | null;
+    cityUrdu?: string | null;
+    cityDisplay?: string;
+  }>,
+  language: BillsAgingLanguage = 'en',
+): void => {
+  let previous = '';
+  rows.forEach((row) => {
+    const city = displayAgingCity(
+      { city: row.city, cityUrdu: row.cityUrdu },
+      language,
+    );
+    row.cityDisplay =
+      city.length > 0 && city === previous ? REPEATED_CITY : city;
+    previous = city;
+  });
 };
 
 export const displayAgingHeadName = (

@@ -174,10 +174,9 @@ export const buildBillsAgingExportPayload = (
         },
         language,
       ),
-      city: displayAgingCity(
-        { city: row.city, cityUrdu: row.cityUrdu },
-        language,
-      ),
+      city:
+        row.cityDisplay ??
+        displayAgingCity({ city: row.city, cityUrdu: row.cityUrdu }, language),
       headName: showHeadNames
         ? displayAgingHeadName(row.headName, row.headNameUrdu, language)
         : undefined,
@@ -613,6 +612,25 @@ const BillsAgingPage = () => {
           return member ? displayAgingAccountName(member, language).trim() : '';
         },
         'asc',
+      );
+    }
+
+    if (sortBy === 'city_asc') {
+      return sortAccountFamiliesByLabel(
+        withNameCode,
+        itemTypeNames,
+        (members) => {
+          const base = members.find(
+            (member) => !isTypedPartyAccount(member, typingContext),
+          );
+          const member = base ?? members[0];
+          const city = member ? displayAgingCity(member, language) : '';
+          // empty cities sort after named ones
+          return city || '\uffff';
+        },
+        'asc',
+        // urdu city names need urdu collation; english keeps the default locale
+        language === 'ur' ? 'ur' : undefined,
       );
     }
 
@@ -1264,6 +1282,7 @@ const BillsAgingPage = () => {
                   Discount: Highest First
                 </SelectItem>
                 <SelectItem value="name_asc">Name (A–Z)</SelectItem>
+                <SelectItem value="city_asc">City (A–Z)</SelectItem>
               </SelectContent>
             </Select>
             <DateRangePickerWithPresets
@@ -1518,6 +1537,7 @@ const BillsAgingPage = () => {
                         Discount: Highest First
                       </SelectItem>
                       <SelectItem value="name_asc">Name (A–Z)</SelectItem>
+                      <SelectItem value="city_asc">City (A–Z)</SelectItem>
                     </SelectContent>
                   </Select>
                   <DateRangePickerWithPresets

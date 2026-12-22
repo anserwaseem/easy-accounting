@@ -80,6 +80,7 @@ export interface BillsAging {
 
 /** flat row structure for the Excel-like/print table */
 export interface BillsAgingRow {
+  accountId?: number;
   accountCode?: number | string;
   accountName?: string;
   /** optional Urdu print name; empty falls back to accountName */
@@ -87,6 +88,8 @@ export interface BillsAgingRow {
   city?: string | null;
   /** optional Urdu print city; empty falls back to city */
   cityUrdu?: string | null;
+  /** localized city, or // when the previous row has the same city */
+  cityDisplay?: string;
   phone1?: string;
   phone2?: string;
   /** agent head the account lives under; shown in the all-parties scope */
