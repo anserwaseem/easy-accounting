@@ -14,11 +14,15 @@ const loadExcelJs = (): Promise<ExcelJsModule> => {
 
 type ReportColumnFormat = 'string' | 'number' | 'currency' | 'date';
 
+/** excel cell reading order; rtl keeps mixed Urdu and digits in print order */
+export type ReportReadingOrder = 'ltr' | 'rtl';
+
 interface ReportColumn<T = Record<string, unknown>> {
   key: keyof T extends string ? keyof T : string;
   header: string;
   format?: ReportColumnFormat;
   width?: number;
+  readingOrder?: ReportReadingOrder;
 }
 
 export interface ReportExportPayload<T = Record<string, unknown>> {
@@ -121,6 +125,15 @@ function buildSheetRows<T extends Record<string, unknown>>(
 
 const CURRENCY_NUMBER_FORMAT = '#,##0.00';
 
+/** keep existing alignment and set excel reading order */
+function applyReadingOrder(
+  cell: import('exceljs').Cell,
+  readingOrder?: ReportReadingOrder,
+) {
+  if (!readingOrder) return;
+  cell.alignment = { ...cell.alignment, readingOrder };
+}
+
 function buildWorksheet<T extends Record<string, unknown>>(
   ws: import('exceljs').Worksheet,
 
@@ -141,14 +154,23 @@ function buildWorksheet<T extends Record<string, unknown>>(
 
   // data starts after title (optional), subtitle (optional), and header row
   const dataStartRow = (payload.title ? 1 : 0) + (payload.subtitle ? 1 : 0) + 1;
+  const headerRow = dataStartRow;
   // set number format for currency columns so Excel displays with thousand separators and 2 decimals
   payload.columns.forEach((col, c) => {
+    if (col.readingOrder) {
+      applyReadingOrder(ws.getRow(headerRow).getCell(c + 1), col.readingOrder);
+    }
     if (col.format === 'currency') {
       for (let r = dataStartRow; r < aoa.length; r++) {
         const cell = ws.getRow(r + 1).getCell(c + 1);
         if (typeof cell.value === 'number') {
           cell.numFmt = CURRENCY_NUMBER_FORMAT;
         }
+      }
+    }
+    if (col.readingOrder) {
+      for (let r = dataStartRow; r < aoa.length; r++) {
+        applyReadingOrder(ws.getRow(r + 1).getCell(c + 1), col.readingOrder);
       }
     }
   });
@@ -191,6 +213,7 @@ export interface ExtraReportSheet {
     header: string;
     format?: ReportColumnFormat;
     width?: number;
+    readingOrder?: ReportReadingOrder;
   }>;
   rows: Array<Record<string, unknown>>;
   footerRow?: Record<string, unknown>;

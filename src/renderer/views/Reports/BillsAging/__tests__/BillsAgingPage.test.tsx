@@ -175,7 +175,13 @@ describe('BillsAgingPage customer-first filters', () => {
       ALL_PARTIES_HEAD,
       new Date('2026-01-01T00:00:00.000Z'),
       new Date('2026-06-01T00:00:00.000Z'),
-      new Set(['accountCode', 'billNumber', 'tierBreakdown', 'balance']),
+      new Set([
+        'accountCode',
+        'billNumber',
+        'billDate',
+        'tierBreakdown',
+        'balance',
+      ]),
       true,
     );
 
@@ -184,6 +190,9 @@ describe('BillsAgingPage customer-first filters', () => {
     expect(payload.columns.map((column) => column.key)).toContain(
       'tierBreakdown',
     );
+    expect(
+      payload.columns.find((column) => column.key === 'billDate')?.readingOrder,
+    ).toBeUndefined();
   });
 
   it('renders the customer selector before the head selector', async () => {
@@ -415,7 +424,15 @@ describe('BillsAgingPage customer-first filters', () => {
 
     expect(payload.title).toBe('بلوں کی عمر');
     expect(payload.rows[0].billNumber).toBe('ابتدائی بقایا');
+    expect(payload.rows[0].billDate).toBe('1 جنوری 2026');
     expect(payload.rows[0].daysStatus).toBe('5 مہینے سے زائد');
     expect(payload.columns.map((column) => column.header)).toContain('بل نمبر');
+    expect(
+      payload.columns.find((column) => column.key === 'billDate')?.readingOrder,
+    ).toBe('rtl');
+    expect(
+      payload.columns.find((column) => column.key === 'daysStatus')
+        ?.readingOrder,
+    ).toBe('rtl');
   });
 });

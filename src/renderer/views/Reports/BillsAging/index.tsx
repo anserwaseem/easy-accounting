@@ -212,7 +212,14 @@ export const buildBillsAgingExportPayload = (
           },
         ] as ReportExportPayload<BillsAgingExportRow>['columns'])
       : []),
-    { key: 'billDate', header: labels.billDate, format: 'string', width: 12 },
+    {
+      key: 'billDate',
+      header: labels.billDate,
+      format: 'string',
+      width: 12,
+      // ltr cells reorder "1 دسمبر 2026" to "1 2026 دسمبر"; rtl matches print
+      ...(language === 'ur' ? { readingOrder: 'rtl' as const } : {}),
+    },
     { key: 'billPercentage', header: '%', format: 'string', width: 8 },
     { key: 'balance', header: labels.balance, format: 'currency', width: 14 },
   ];
@@ -223,6 +230,8 @@ export const buildBillsAgingExportPayload = (
       header: labels.daysStatus,
       format: 'string',
       width: 18,
+      // same mixed Urdu/digit reorder as the date column
+      ...(language === 'ur' ? { readingOrder: 'rtl' as const } : {}),
     });
   }
 
