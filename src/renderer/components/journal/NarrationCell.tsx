@@ -32,7 +32,12 @@ const NarrationPrefetchedInner: React.FC<NarrationPrefetchedProps> = (
     showBillAndDiscount = true,
   } = props;
   const journalId = extractJournalIdFromParticulars(particulars);
-  if (!journalId) return null;
+  // pending-cheque overlay rows have narration but no journal to open
+  if (!journalId) {
+    const plain = journalSummary?.narration?.trim();
+    if (!plain) return null;
+    return <div className="text-muted-foreground">{plain}</div>;
+  }
 
   const linkLabel = journalSummary?.narration || `View Journal #${journalId}`;
   const billNumber = showBillAndDiscount

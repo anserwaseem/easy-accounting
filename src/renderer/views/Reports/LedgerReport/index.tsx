@@ -13,12 +13,8 @@ import {
   saveIncludeCheques,
   usePendingChequeHeldOverlay,
 } from '@/renderer/hooks/usePendingChequeHeldOverlay';
-import { effectivePendingAllocationAmount } from '@/lib/pendingChequeHeld';
 import type { Cheque, LedgerView } from '@/types';
-import {
-  formatDisplayDate,
-  formatLocalizedDisplayDate,
-} from '@/lib/displayDate';
+import { formatLocalizedDisplayDate } from '@/lib/displayDate';
 import {
   exportReportToExcel,
   type LedgerParticularsExportMode,
@@ -41,6 +37,11 @@ import { LedgerReportTable } from './LedgerReportTable';
 import { useLedgerReport } from './useLedgerReport';
 import { ledgerReportLabels, localizedBalanceType } from './ledgerLabels';
 import { ledgerChequeOverlayAccountIds } from './ledgerChequeOverlay';
+import {
+  appendPendingChequesToLedger,
+  ledgerTotalsAfterPendingCheques,
+} from './appendPendingChequesToLedger';
+import { printLedgerReportIframe } from './printLedgerReport';
 
 type LedgerReportRow = {
   date: string | Date;
@@ -205,7 +206,6 @@ const LedgerReportPage = () => {
     selectedAccountName,
     printAccountName,
     refreshData,
-    handlePrint,
     presetValue,
     rangeResponse,
     totals,
@@ -273,12 +273,89 @@ const LedgerReportPage = () => {
   const netAfterCheques =
     closingSigned != null ? closingSigned - chequeHeld.heldAmount : null;
 
+  const asOfDate = dateRange?.to
+    ? format(dateRange.to, 'yyyy-MM-dd')
+    : undefined;
+
+  const dateSubtitle = useMemo(
+    () =>
+      dateRange?.from && dateRange?.to
+        ? `${formatLocalizedDisplayDate(
+            dateRange.from,
+            language,
+          )} – ${formatLocalizedDisplayDate(dateRange.to, language)}`
+        : '',
+    [dateRange, language],
+  );
+
+  // cash ledger rows, then pending cheque credits so a shared report is current
+  const displayLedgerEntries = useMemo(() => {
+    if (!includeCheques || selectedAccount == null) return ledgerEntries;
+    return appendPendingChequesToLedger(
+      ledgerEntries,
+      pendingCheques,
+      overlayAccountIds,
+      {
+        accountId: selectedAccount,
+        asOfDate,
+        language,
+      },
+    );
+  }, [
+    includeCheques,
+    selectedAccount,
+    ledgerEntries,
+    pendingCheques,
+    overlayAccountIds,
+    asOfDate,
+    language,
+  ]);
+
+  const chequeCreditTotal = useMemo(() => {
+    if (!includeCheques) return 0;
+    return displayLedgerEntries
+      .filter((row) => row.id < 0)
+      .reduce((sum, row) => sum + (row.credit || 0), 0);
+  }, [includeCheques, displayLedgerEntries]);
+
+  const displayTotals = useMemo(
+    () =>
+      includeCheques
+        ? ledgerTotalsAfterPendingCheques(
+            totals,
+            rangeResponse?.openingBalance ?? null,
+            netAfterCheques,
+            chequeCreditTotal,
+          )
+        : totals,
+    [includeCheques, totals, rangeResponse, netAfterCheques, chequeCreditTotal],
+  );
+
+  const handlePrintLedger = useCallback(() => {
+    if (!displayLedgerEntries.length) return;
+    printLedgerReportIframe({
+      rows: displayLedgerEntries,
+      accountName: printAccountName,
+      dateSubtitle,
+      totals: displayTotals,
+      visibleColumns: visibleLedgerColumns,
+      language,
+    });
+  }, [
+    displayLedgerEntries,
+    printAccountName,
+    dateSubtitle,
+    displayTotals,
+    visibleLedgerColumns,
+    language,
+  ]);
+
   const runLedgerExcelExport = useCallback(
     (particularsMode: LedgerParticularsExportMode) => {
-      if (!ledgerEntries.length) return;
+      if (!displayLedgerEntries.length) return;
       try {
         const exportRows = buildLedgerReportExportRows(
-          ledgerEntries,
+          displayLedgerEntries,
           particularsMode,
           language,
         );
@@ -295,9 +372,12 @@ const LedgerReportPage = () => {
           particulars: '',
           tierBreakdown: '',
           narration: '',
-          credit: totals.totalCredit,
-          balance: totals.totalDifference,
-          balanceType: localizedBalanceType(language, totals.totalType) as any,
+          credit: displayTotals.totalCredit,
+          balance: displayTotals.totalDifference,
+          balanceType: localizedBalanceType(
+            language,
+            displayTotals.totalType,
+          ) as any,
         };
         exportReportToExcel(payload);
         toast({
@@ -315,10 +395,10 @@ const LedgerReportPage = () => {
       }
     },
     [
-      ledgerEntries,
+      displayLedgerEntries,
       printAccountName,
       dateRange,
-      totals,
+      displayTotals,
       visibleLedgerColumns,
       familyMode,
       language,
@@ -326,15 +406,7 @@ const LedgerReportPage = () => {
   );
 
   const canExport =
-    !isLoading && selectedAccount != null && ledgerEntries.length > 0;
-
-  const dateSubtitle =
-    dateRange?.from && dateRange?.to
-      ? `${formatLocalizedDisplayDate(
-          dateRange.from,
-          language,
-        )} – ${formatLocalizedDisplayDate(dateRange.to, language)}`
-      : '';
+    !isLoading && selectedAccount != null && displayLedgerEntries.length > 0;
 
   return (
     <ReportLayout
@@ -437,7 +509,7 @@ const LedgerReportPage = () => {
                 <Button
                   variant="outline"
                   size="icon"
-                  onClick={handlePrint}
+                  onClick={handlePrintLedger}
                   title="Print Ledger Report"
                 >
                   <Printer className="h-4 w-4" />
@@ -502,42 +574,6 @@ const LedgerReportPage = () => {
                 .join(', ')}
             </div>
           )}
-          {includeCheques &&
-          selectedAccount &&
-          !isLoading &&
-          pendingCheques.length > 0 ? (
-            <div className="print:hidden rounded-md border bg-muted/40 px-3 py-2 text-sm">
-              <div className="font-medium mb-1">
-                {_reportLabels.pendingCheques} ({pendingCheques.length})
-                {familyMode ? (
-                  <span className="font-normal text-muted-foreground">
-                    {' '}
-                    · family
-                  </span>
-                ) : null}
-              </div>
-              <ul className="space-y-1 text-muted-foreground">
-                {pendingCheques.map((c) => {
-                  const alloc = effectivePendingAllocationAmount(
-                    c,
-                    overlayAccountIds,
-                  );
-                  return (
-                    <li key={c.id ?? c.chequeNumber} className="tabular-nums">
-                      #{c.chequeNumber}
-                      {alloc > 0
-                        ? ` · ${getFormattedCurrency(alloc).trim()} tagged`
-                        : ' · amount TBD'}
-                      {c.expectedClearanceDate
-                        ? ` · due ${formatDisplayDate(c.expectedClearanceDate)}`
-                        : ''}
-                      {c.bankName ? ` · ${c.bankName}` : ''}
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ) : null}
         </>
       }
     >
@@ -549,12 +585,12 @@ const LedgerReportPage = () => {
       />
       {selectedAccount && !isLoading && (
         <LedgerReportTable
-          ledger={ledgerEntries}
+          ledger={displayLedgerEntries}
           isLoading={isLoading}
           accountName={selectedAccountName}
           dateSubtitle={dateSubtitle}
           language={language}
-          totals={totals}
+          totals={displayTotals}
           visibleColumns={visibleLedgerColumns}
         />
       )}
