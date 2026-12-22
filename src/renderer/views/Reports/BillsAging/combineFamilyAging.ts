@@ -16,6 +16,8 @@ export interface FamilyAccountIdentity {
   id: number;
   name: string;
   nameUrdu?: string | null;
+  city?: string | null;
+  cityUrdu?: string | null;
   code?: string | number | null;
   headName?: string;
 }
@@ -161,6 +163,8 @@ export const combineFamilyAging = (
     id: account.accountId,
     name: account.accountName,
     nameUrdu: account.accountNameUrdu,
+    city: account.city,
+    cityUrdu: account.cityUrdu,
     code: account.accountCode,
     headName: account.headName,
   })),
@@ -214,6 +218,8 @@ export const combineFamilyAging = (
           accountId: baseIdentity.id,
           accountName: baseIdentity.name,
           accountNameUrdu: baseIdentity.nameUrdu ?? activeBase.accountNameUrdu,
+          city: baseIdentity.city ?? activeBase.city,
+          cityUrdu: baseIdentity.cityUrdu ?? activeBase.cityUrdu,
           accountCode: baseIdentity.code ?? undefined,
           headName: baseIdentity.headName,
           headNameUrdu: activeBase.headNameUrdu,

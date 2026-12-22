@@ -345,7 +345,7 @@ const AccountCard: FC<AccountCardProps> = React.memo(
             {getFormattedCurrencyInt(account.totalBillAmount, {
               withoutCurrency: true,
             })}{' '}
-            | {labels.received}:{' '}
+            | {billsAgingLabels('en').received}:{' '}
             {getFormattedCurrencyInt(account.totalReceived, {
               withoutCurrency: true,
             })}{' '}

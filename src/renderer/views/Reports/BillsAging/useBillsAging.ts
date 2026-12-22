@@ -473,6 +473,8 @@ export const useBillsAging = () => {
             accountId: account.id,
             accountName: account.name,
             accountNameUrdu: account.nameUrdu,
+            city: account.city,
+            cityUrdu: account.cityUrdu,
             accountCode: account.code,
             phone1: account.phone1,
             phone2: account.phone2,

@@ -89,6 +89,7 @@ import {
   agingStatusText,
   billsAgingLabels,
   displayAgingAccountName,
+  displayAgingCity,
   displayAgingHeadName,
   type BillsAgingLanguage,
 } from './billsAgingLabels';
@@ -96,6 +97,7 @@ import {
 type BillsAgingExportRow = {
   accountCode?: number | string;
   accountName?: string;
+  city?: string;
   headName?: string;
   billNumber: string;
   tierBreakdown?: string;
@@ -172,6 +174,10 @@ export const buildBillsAgingExportPayload = (
         },
         language,
       ),
+      city: displayAgingCity(
+        { city: row.city, cityUrdu: row.cityUrdu },
+        language,
+      ),
       headName: showHeadNames
         ? displayAgingHeadName(row.headName, row.headNameUrdu, language)
         : undefined,
@@ -190,7 +196,7 @@ export const buildBillsAgingExportPayload = (
   const columns: ReportExportPayload<BillsAgingExportRow>['columns'] = [
     {
       key: 'accountCode',
-      header: language === 'ur' ? labels.account : 'Account',
+      header: labels.accountCode,
       format: 'string',
       width: 18,
     },
@@ -199,6 +205,13 @@ export const buildBillsAgingExportPayload = (
       header: labels.accountName,
       format: 'string',
       width: 28,
+      ...(language === 'ur' ? { readingOrder: 'rtl' as const } : {}),
+    },
+    {
+      key: 'city',
+      header: labels.city,
+      format: 'string',
+      width: 16,
       ...(language === 'ur' ? { readingOrder: 'rtl' as const } : {}),
     },
     ...(showHeadNames
@@ -255,6 +268,7 @@ export const buildBillsAgingExportPayload = (
     new Set([
       'accountCode',
       'accountName',
+      'city',
       'headName',
       'billNumber',
       'tierBreakdown',
@@ -622,8 +636,9 @@ const BillsAgingPage = () => {
 
   const billsAgingColumnSpecs = useMemo(
     () => [
-      { id: 'accountCode', label: 'Account' },
+      { id: 'accountCode', label: 'Account Code' },
       { id: 'accountName', label: 'Account Name' },
+      { id: 'city', label: 'City' },
       { id: 'headName', label: 'Head' },
       { id: 'billNumber', label: 'Bill #' },
       { id: 'tierBreakdown', label: 'Tier Breakdown' },

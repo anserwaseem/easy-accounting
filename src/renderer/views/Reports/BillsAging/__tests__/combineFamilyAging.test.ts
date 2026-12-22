@@ -86,12 +86,21 @@ describe('combineFamilyAging', () => {
       ['T'],
       new Date('2026-06-01T00:00:00.000Z'),
       [
-        { id: 1, name: 'Customer', nameUrdu: 'گاہک', code: 'CUSTOMER' },
+        {
+          id: 1,
+          name: 'Customer',
+          nameUrdu: 'گاہک',
+          city: 'Lahore',
+          cityUrdu: 'لاہور',
+          code: 'CUSTOMER',
+        },
         { id: 2, name: 'Customer - Type T', code: 'CUSTOMER-T' },
       ],
     );
 
     expect(combined[0].accountNameUrdu).toBe('گاہک');
+    expect(combined[0].city).toBe('Lahore');
+    expect(combined[0].cityUrdu).toBe('لاہور');
   });
 
   it('does not count a typed account twice when base codes are duplicated', () => {

@@ -15,6 +15,7 @@ import {
   agingStatusText,
   billsAgingLabels,
   displayAgingAccountName,
+  displayAgingCity,
   displayAgingHeadName,
   localizedAgingBillNumber,
   type BillsAgingLanguage,
@@ -46,15 +47,20 @@ export const buildBillsAgingRows = (
     const visibleBills = hideZeroRows
       ? account.bills.filter((b) => getFixedNumber(b.finalBalance, 0) !== 0)
       : account.bills;
+    const accountFields = {
+      accountCode: account.accountCode,
+      accountName: account.accountName,
+      accountNameUrdu: account.accountNameUrdu,
+      city: account.city,
+      cityUrdu: account.cityUrdu,
+      headName: account.headName,
+      headNameUrdu: account.headNameUrdu,
+    };
 
     // add bill rows
     visibleBills.forEach((bill) => {
       allRows.push({
-        accountCode: account.accountCode,
-        accountName: account.accountName,
-        accountNameUrdu: account.accountNameUrdu,
-        headName: account.headName,
-        headNameUrdu: account.headNameUrdu,
+        ...accountFields,
         billNumber: localizedAgingBillNumber(bill.billNumber, language),
         billDate: bill.billDate,
         billPercentage: bill.billPercentage,
@@ -70,11 +76,7 @@ export const buildBillsAgingRows = (
     // add unallocated receipts
     account.unallocatedReceipts.forEach((receipt) => {
       allRows.push({
-        accountCode: account.accountCode,
-        accountName: account.accountName,
-        accountNameUrdu: account.accountNameUrdu,
-        headName: account.headName,
-        headNameUrdu: account.headNameUrdu,
+        ...accountFields,
         billNumber: localizedAgingBillNumber('Unallocated Receipt', language),
         billDate: receipt.receivedDate,
         billPercentage: '-',
@@ -88,11 +90,7 @@ export const buildBillsAgingRows = (
     // leftover pending cheques after FIFO onto bills
     (account.unallocatedCheques ?? []).forEach((cheque) => {
       allRows.push({
-        accountCode: account.accountCode,
-        accountName: account.accountName,
-        accountNameUrdu: account.accountNameUrdu,
-        headName: account.headName,
-        headNameUrdu: account.headNameUrdu,
+        ...accountFields,
         billNumber: `Unallocated Chq#${cheque.chequeNumber}`,
         billDate: cheque.dueDate || '-',
         billPercentage: '-',
@@ -127,6 +125,7 @@ export const BillsAgingPrintTable: FC<BillsAgingPrintTableProps> = React.memo(
       new Set([
         'accountCode',
         'accountName',
+        'city',
         'billNumber',
         'tierBreakdown',
         'billDate',
@@ -152,6 +151,7 @@ export const BillsAgingPrintTable: FC<BillsAgingPrintTableProps> = React.memo(
     const labelSpan =
       (vc('accountCode') ? 1 : 0) +
       (vc('accountName') ? 1 : 0) +
+      (vc('city') ? 1 : 0) +
       (vc('billNumber') ? 1 : 0) +
       (showTierBreakdown ? 1 : 0) +
       (vc('billDate') ? 1 : 0) +
@@ -169,12 +169,9 @@ export const BillsAgingPrintTable: FC<BillsAgingPrintTableProps> = React.memo(
         >
           <TableHeader>
             <TableRow>
-              {vc('accountCode') && (
-                <TableCell>
-                  {language === 'ur' ? labels.account : 'Account'}
-                </TableCell>
-              )}
+              {vc('accountCode') && <TableCell>{labels.accountCode}</TableCell>}
               {vc('accountName') && <TableCell>{labels.accountName}</TableCell>}
+              {vc('city') && <TableCell>{labels.city}</TableCell>}
               {vc('billNumber') && <TableCell>{labels.billNumber}</TableCell>}
               {showTierBreakdown && (
                 <TableCell>{labels.tierBreakdown}</TableCell>
@@ -214,6 +211,14 @@ export const BillsAgingPrintTable: FC<BillsAgingPrintTableProps> = React.memo(
                         accountName: row.accountName ?? '',
                         accountNameUrdu: row.accountNameUrdu,
                       },
+                      language,
+                    )}
+                  </TableCell>
+                )}
+                {vc('city') && (
+                  <TableCell>
+                    {displayAgingCity(
+                      { city: row.city, cityUrdu: row.cityUrdu },
                       language,
                     )}
                   </TableCell>

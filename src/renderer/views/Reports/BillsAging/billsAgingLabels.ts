@@ -5,7 +5,9 @@ export interface BillsAgingLabels {
   combinedTitle: string;
   totalOutstanding: string;
   account: string;
+  accountCode: string;
   accountName: string;
+  city: string;
   accounts: string;
   family: string;
   families: string;
@@ -58,14 +60,18 @@ export const billsAgingLabels = (
 ): BillsAgingLabels => {
   if (language === 'ur') {
     return {
-      title: 'بلوں کی عمر',
-      combinedTitle: 'مشترکہ بلوں کی عمر',
-      totalOutstanding: 'کل واجب الادا',
-      account: 'اکاؤنٹ',
+      // these stay English in Urdu mode: report name, outstanding total,
+      // and the family/account count beside the title
+      title: 'Bills Aging',
+      combinedTitle: 'Combined Bills Aging',
+      totalOutstanding: 'Total outstanding',
+      account: 'account',
+      accountCode: 'اکاؤنٹ کوڈ',
       accountName: 'اکاؤنٹ نام',
-      accounts: 'اکاؤنٹس',
-      family: 'خاندان',
-      families: 'خاندان',
+      city: 'شہر',
+      accounts: 'accounts',
+      family: 'family',
+      families: 'families',
       billNumber: 'بل نمبر',
       billPercent: 'بل رعایت',
       billDate: 'بل تاریخ',
@@ -79,8 +85,9 @@ export const billsAgingLabels = (
       openingBalance: 'ابتدائی بقایا',
       unallocatedReceipt: 'غیر مختص وصولی',
       unallocatedReceipts: 'غیر مختص وصولیاں',
-      totalBills: 'کل بل',
-      outstanding: 'واجب الادا',
+      // account totals line stays English, matching Cheques held
+      totalBills: 'Total Bills',
+      outstanding: 'Outstanding',
       tiers: 'درجے',
       bill: 'بل',
       showBillLines: 'بل کی لائنیں دکھائیں',
@@ -115,7 +122,9 @@ export const billsAgingLabels = (
     combinedTitle: 'Combined Bills Aging',
     totalOutstanding: 'Total outstanding',
     account: 'account',
+    accountCode: 'Account Code',
     accountName: 'Account Name',
+    city: 'City',
     accounts: 'accounts',
     family: 'family',
     families: 'families',
@@ -230,6 +239,17 @@ export const displayAgingAccountName = (
     if (urdu) return urdu;
   }
   return account.accountName;
+};
+
+export const displayAgingCity = (
+  account: { city?: string | null; cityUrdu?: string | null },
+  language: BillsAgingLanguage = 'en',
+): string => {
+  if (language === 'ur') {
+    const urdu = trimmed(account.cityUrdu);
+    if (urdu) return urdu;
+  }
+  return trimmed(account.city);
 };
 
 export const displayAgingHeadName = (

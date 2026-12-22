@@ -48,6 +48,9 @@ export interface BillsAgingAccount {
   accountName: string;
   /** optional Urdu print name; empty falls back to accountName */
   accountNameUrdu?: string | null;
+  city?: string | null;
+  /** optional Urdu print city; empty falls back to city */
+  cityUrdu?: string | null;
   accountCode?: number | string;
   phone1?: string;
   phone2?: string;
@@ -81,6 +84,9 @@ export interface BillsAgingRow {
   accountName?: string;
   /** optional Urdu print name; empty falls back to accountName */
   accountNameUrdu?: string | null;
+  city?: string | null;
+  /** optional Urdu print city; empty falls back to city */
+  cityUrdu?: string | null;
   phone1?: string;
   phone2?: string;
   /** agent head the account lives under; shown in the all-parties scope */

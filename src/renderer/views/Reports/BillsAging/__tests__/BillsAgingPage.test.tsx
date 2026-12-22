@@ -194,6 +194,7 @@ describe('BillsAgingPage customer-first filters', () => {
     expect(payload.columns.map((column) => column.key)).not.toContain(
       'accountName',
     );
+    expect(payload.columns.map((column) => column.key)).not.toContain('city');
     expect(
       payload.columns.find((column) => column.key === 'billDate')?.readingOrder,
     ).toBeUndefined();
@@ -375,9 +376,11 @@ describe('BillsAgingPage customer-first filters', () => {
     });
 
     expect(
-      await screen.findByRole('heading', { name: 'بلوں کی عمر' }),
+      await screen.findByRole('heading', { name: 'Bills Aging' }),
     ).toBeInTheDocument();
-    expect(await screen.findByText('کل واجب الادا')).toBeInTheDocument();
+    expect(await screen.findByText('Total outstanding')).toBeInTheDocument();
+    expect(screen.queryByText('بلوں کی عمر')).not.toBeInTheDocument();
+    expect(screen.queryByText('کل واجب الادا')).not.toBeInTheDocument();
     expect(window.electron.store.set).toHaveBeenCalledWith(
       'reports.billsAging.filters',
       { familyMode: false, language: 'ur' },
@@ -394,6 +397,8 @@ describe('BillsAgingPage customer-first filters', () => {
             accountId: 1,
             accountName: 'Customer',
             accountNameUrdu: 'گاہک',
+            city: 'Lahore',
+            cityUrdu: 'لاہور',
             accountCode: 'CUSTOMER',
             bills: [
               {
@@ -427,9 +432,16 @@ describe('BillsAgingPage customer-first filters', () => {
       'ur',
     );
 
-    expect(payload.title).toBe('بلوں کی عمر');
+    expect(payload.title).toBe('Bills Aging');
+    expect(
+      payload.columns.find((column) => column.key === 'accountCode')?.header,
+    ).toBe('اکاؤنٹ کوڈ');
     expect(payload.rows[0].billNumber).toBe('ابتدائی بقایا');
     expect(payload.rows[0].accountName).toBe('گاہک');
+    expect(payload.rows[0].city).toBe('لاہور');
+    expect(
+      payload.columns.find((column) => column.key === 'city')?.header,
+    ).toBe('شہر');
     expect(payload.rows[0].billDate).toBe('1 جنوری 2026');
     expect(payload.rows[0].daysStatus).toBe('5 مہینے سے زائد');
     expect(payload.columns.map((column) => column.header)).toContain('بل نمبر');
