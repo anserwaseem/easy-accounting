@@ -106,31 +106,30 @@ type BillsAgingExportRow = {
   daysStatus?: string;
 };
 
+interface BillsAgingExportOptions {
+  hideZero: boolean;
+  hideStatus: boolean;
+  selectedHead: string;
+  startDate?: Date;
+  selectedDate?: Date;
+  visibleColumns?: ReadonlySet<string>;
+  familyMode?: boolean;
+  language?: BillsAgingLanguage;
+}
+
 export const buildBillsAgingExportPayload = (
   billsAgingData: BillsAging,
-  hideZero: boolean,
-  hideStatus: boolean,
-  selectedHead: string,
-  ...rest: unknown[]
+  options: BillsAgingExportOptions,
 ): ReportExportPayload<BillsAgingExportRow> => {
-  // accept the start/end dates (date range) and the visible-column set in any
-  // order, so callers and tests can pass them flexibly
-  let startDate: Date | undefined;
-  let selectedDate: Date | undefined;
-  let visibleColumns: ReadonlySet<string> | undefined;
-  let language: BillsAgingLanguage = 'en';
-  for (const arg of rest) {
-    if (arg instanceof Date) {
-      if (!startDate) startDate = arg;
-      else if (!selectedDate) selectedDate = arg;
-    } else if (arg instanceof Set) {
-      visibleColumns = arg as ReadonlySet<string>;
-    } else if (Array.isArray(arg)) {
-      visibleColumns = new Set(arg.map((value) => String(value)));
-    } else if (arg === 'en' || arg === 'ur') {
-      language = arg;
-    }
-  }
+  const {
+    hideZero,
+    hideStatus,
+    selectedHead,
+    visibleColumns,
+    familyMode = false,
+    language = 'en',
+  } = options;
+  let { startDate, selectedDate } = options;
   const labels = billsAgingLabels(language);
   if (
     startDate &&
@@ -156,7 +155,6 @@ export const buildBillsAgingExportPayload = (
   );
   const showHeadNames =
     selectedHead === ALL_PARTIES_HEAD && distinctHeads.size > 1;
-  const familyMode = rest.some((arg) => arg === true);
 
   const rows: BillsAgingExportRow[] = rowsBase.map((row) => {
     let daysStatusText = '';
@@ -717,14 +715,16 @@ const BillsAgingPage = () => {
           ...billsAging,
           accounts: displayAccounts,
         },
-        hideZeroRows,
-        hideStatus,
-        selectedHead,
-        startDate,
-        selectedDate,
-        visibleBillsAgingColumns,
-        familyMode,
-        language,
+        {
+          hideZero: hideZeroRows,
+          hideStatus,
+          selectedHead,
+          startDate,
+          selectedDate,
+          visibleColumns: visibleBillsAgingColumns,
+          familyMode,
+          language,
+        },
       );
       exportReportToExcel(payload);
       toast({

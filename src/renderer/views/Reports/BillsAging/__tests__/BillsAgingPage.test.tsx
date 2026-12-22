@@ -170,19 +170,21 @@ describe('BillsAgingPage customer-first filters', () => {
           },
         ],
       },
-      false,
-      false,
-      ALL_PARTIES_HEAD,
-      new Date('2026-01-01T00:00:00.000Z'),
-      new Date('2026-06-01T00:00:00.000Z'),
-      new Set([
-        'accountCode',
-        'billNumber',
-        'billDate',
-        'tierBreakdown',
-        'balance',
-      ]),
-      true,
+      {
+        hideZero: false,
+        hideStatus: false,
+        selectedHead: ALL_PARTIES_HEAD,
+        startDate: new Date('2026-01-01T00:00:00.000Z'),
+        selectedDate: new Date('2026-06-01T00:00:00.000Z'),
+        visibleColumns: new Set([
+          'accountCode',
+          'billNumber',
+          'billDate',
+          'tierBreakdown',
+          'balance',
+        ]),
+        familyMode: true,
+      },
     );
 
     expect(payload.title).toBe('Combined Bills Aging');
@@ -439,12 +441,14 @@ describe('BillsAgingPage customer-first filters', () => {
           },
         ],
       },
-      false,
-      false,
-      ALL_PARTIES_HEAD,
-      new Date('2026-01-01T00:00:00.000Z'),
-      new Date('2026-06-01T00:00:00.000Z'),
-      'ur',
+      {
+        hideZero: false,
+        hideStatus: false,
+        selectedHead: ALL_PARTIES_HEAD,
+        startDate: new Date('2026-01-01T00:00:00.000Z'),
+        selectedDate: new Date('2026-06-01T00:00:00.000Z'),
+        language: 'ur',
+      },
     );
 
     expect(payload.title).toBe('Bills Aging');
