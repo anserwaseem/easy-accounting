@@ -45,9 +45,7 @@ jest.mock('exceljs', () => {
   return { __esModule: true, Workbook, default: { Workbook } };
 });
 
-const exportCityColumn = async (
-  readingOrder: 'rtl' | undefined,
-): Promise<void> => {
+const exportCityColumn = async (urdu: boolean): Promise<void> => {
   cells.clear();
   URL.createObjectURL = () => 'blob:report-export';
   URL.revokeObjectURL = () => undefined;
@@ -59,27 +57,33 @@ const exportCityColumn = async (
     columns: [
       {
         key: 'city',
-        header: 'شہر',
+        header: urdu ? 'شہر' : 'City',
         format: 'string',
-        ...(readingOrder ? { readingOrder } : {}),
+        ...(urdu
+          ? { readingOrder: 'rtl' as const, horizontal: 'right' as const }
+          : {}),
       },
     ],
-    rows: [{ city: 'باجوڑ' }, { city: '//' }],
+    rows: [{ city: urdu ? 'باجوڑ' : 'Bajaur' }, { city: '//' }],
   });
 };
 
 describe('reportExport repeated city marker', () => {
-  it('right-aligns // in an rtl column and keeps the quiet gray', async () => {
-    await exportCityColumn('rtl');
-    const cell = cells.get(cellKey(4, 1));
-    expect(cell?.value).toBe('//');
-    expect(cell?.alignment?.horizontal).toBe('right');
-    expect(cell?.alignment?.readingOrder).toBe('rtl');
-    expect(cell?.font?.color?.argb).toBe('FFBDBDBD');
+  it('right-aligns the whole Urdu city column and keeps // gray', async () => {
+    await exportCityColumn(true);
+    const city = cells.get(cellKey(3, 1));
+    expect(city?.value).toBe('باجوڑ');
+    expect(city?.alignment?.horizontal).toBe('right');
+    expect(city?.alignment?.readingOrder).toBe('rtl');
+    const marker = cells.get(cellKey(4, 1));
+    expect(marker?.value).toBe('//');
+    expect(marker?.alignment?.horizontal).toBe('right');
+    expect(marker?.alignment?.readingOrder).toBe('rtl');
+    expect(marker?.font?.color?.argb).toBe('FFBDBDBD');
   });
 
   it('leaves // on the default side when the column is not rtl', async () => {
-    await exportCityColumn(undefined);
+    await exportCityColumn(false);
     const cell = cells.get(cellKey(4, 1));
     expect(cell?.value).toBe('//');
     expect(cell?.alignment?.horizontal).toBeUndefined();

@@ -23,6 +23,8 @@ interface ReportColumn<T = Record<string, unknown>> {
   format?: ReportColumnFormat;
   width?: number;
   readingOrder?: ReportReadingOrder;
+  /** excel horizontal alignment; used so latin // sits with Urdu city names */
+  horizontal?: 'left' | 'right';
 }
 
 export interface ReportExportPayload<T = Record<string, unknown>> {
@@ -157,9 +159,13 @@ function buildWorksheet<T extends Record<string, unknown>>(
   const headerRow = dataStartRow;
   // set number format for currency columns so Excel displays with thousand separators and 2 decimals
   payload.columns.forEach((col, c) => {
-    if (col.readingOrder) {
-      applyReadingOrder(ws.getRow(headerRow).getCell(c + 1), col.readingOrder);
-    }
+    const applyColumnAlignment = (cell: import('exceljs').Cell): void => {
+      if (col.readingOrder) applyReadingOrder(cell, col.readingOrder);
+      if (col.horizontal) {
+        cell.alignment = { ...cell.alignment, horizontal: col.horizontal };
+      }
+    };
+    applyColumnAlignment(ws.getRow(headerRow).getCell(c + 1));
     if (col.format === 'currency') {
       for (let r = dataStartRow; r < aoa.length; r++) {
         const cell = ws.getRow(r + 1).getCell(c + 1);
@@ -168,21 +174,12 @@ function buildWorksheet<T extends Record<string, unknown>>(
         }
       }
     }
-    if (col.readingOrder) {
-      for (let r = dataStartRow; r < aoa.length; r++) {
-        applyReadingOrder(ws.getRow(r + 1).getCell(c + 1), col.readingOrder);
-      }
-    }
-    // repeated-city marker stays readable but quiet, same as the printed sheet.
-    // rtl columns already park Urdu city names on the right; // is latin, so
-    // Excel leaves it on the left unless the cell is explicitly right-aligned.
     for (let r = dataStartRow; r < aoa.length; r++) {
       const cell = ws.getRow(r + 1).getCell(c + 1);
+      applyColumnAlignment(cell);
+      // repeated-city marker stays readable but quiet, same as the printed sheet
       if (cell.value === '//') {
         cell.font = { ...cell.font, color: { argb: 'FFBDBDBD' } };
-        if (col.readingOrder === 'rtl') {
-          cell.alignment = { ...cell.alignment, horizontal: 'right' };
-        }
       }
     }
   });

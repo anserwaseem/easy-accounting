@@ -208,7 +208,9 @@ export const buildBillsAgingExportPayload = (
       header: labels.city,
       format: 'string',
       width: 16,
-      ...(language === 'ur' ? { readingOrder: 'rtl' as const } : {}),
+      ...(language === 'ur'
+        ? { readingOrder: 'rtl' as const, horizontal: 'right' as const }
+        : {}),
     },
     ...(showHeadNames
       ? ([
