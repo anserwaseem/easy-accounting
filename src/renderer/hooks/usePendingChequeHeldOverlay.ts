@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { PendingChequeHeldByAccount } from '@/types';
+import type { Cheque, PendingChequeHeldByAccount } from '@/types';
 import {
   emptyPendingChequeHeld,
   indexPendingChequeHeld,
+  pendingHeldFromCheques,
   sumPendingChequeHeld,
 } from '@/lib/pendingChequeHeld';
 
@@ -29,13 +30,14 @@ export const saveIncludeCheques = (
 };
 
 /**
- * loads pending cheque held amounts when enabled.
+ * loads pending cheques when enabled.
  * accountIds should be every account id that might appear (including family members).
  */
 export const usePendingChequeHeldOverlay = (
   accountIds: number[],
   enabled: boolean,
 ): {
+  cheques: Cheque[];
   heldByAccountId: Map<number, PendingChequeHeldByAccount>;
   loading: boolean;
   heldFor: (
@@ -43,9 +45,7 @@ export const usePendingChequeHeldOverlay = (
     resultAccountId?: number,
   ) => PendingChequeHeldByAccount;
 } => {
-  const [heldByAccountId, setHeldByAccountId] = useState<
-    Map<number, PendingChequeHeldByAccount>
-  >(() => new Map());
+  const [cheques, setCheques] = useState<Cheque[]>([]);
   const [loading, setLoading] = useState(false);
 
   const accountIdsKey = useMemo(
@@ -60,7 +60,7 @@ export const usePendingChequeHeldOverlay = (
 
   useEffect(() => {
     if (!enabled || !accountIdsKey) {
-      setHeldByAccountId(new Map());
+      setCheques([]);
       setLoading(false);
       return;
     }
@@ -68,13 +68,12 @@ export const usePendingChequeHeldOverlay = (
     setLoading(true);
     const ids = accountIdsKey.split(',').map((s) => Number(s));
     window.electron
-      .getPendingChequeHeldByAccountIds(ids)
+      .listPendingChequesForAccountIds(ids)
       .then((rows) => {
-        if (cancelled) return;
-        setHeldByAccountId(indexPendingChequeHeld(rows ?? []));
+        if (!cancelled) setCheques(rows ?? []);
       })
       .catch(() => {
-        if (!cancelled) setHeldByAccountId(new Map());
+        if (!cancelled) setCheques([]);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -83,6 +82,14 @@ export const usePendingChequeHeldOverlay = (
       cancelled = true;
     };
   }, [enabled, accountIdsKey]);
+
+  const heldByAccountId = useMemo(() => {
+    if (!enabled || !accountIdsKey) {
+      return new Map<number, PendingChequeHeldByAccount>();
+    }
+    const ids = accountIdsKey.split(',').map((s) => Number(s));
+    return indexPendingChequeHeld(pendingHeldFromCheques(cheques, ids));
+  }, [enabled, accountIdsKey, cheques]);
 
   const heldFor = useMemo(
     () =>
@@ -98,5 +105,5 @@ export const usePendingChequeHeldOverlay = (
     [enabled, heldByAccountId],
   );
 
-  return { heldByAccountId, loading, heldFor };
+  return { cheques, heldByAccountId, loading, heldFor };
 };

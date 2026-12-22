@@ -71,7 +71,6 @@ import type {
   RecordChequeInput,
   ClearChequeInput,
   UpdateChequeInput,
-  PendingChequeHeldByAccount,
 } from '../types';
 import type { AdvancedCapability } from '../core/advancedCapabilities';
 import type { PublishConfig, PublishConfigInput } from './utils/publishConfig';
@@ -660,10 +659,6 @@ const electronHandler = {
     ) as Promise<number>,
   listUnresolvedCheques: (filters?: { chartId?: number; tourId?: number }) =>
     ipcRenderer.invoke('cheque:unresolved', filters) as Promise<Cheque[]>,
-  getPendingChequeHeldByAccountIds: (accountIds: number[]) =>
-    ipcRenderer.invoke('cheque:pendingHeldByAccountIds', accountIds) as Promise<
-      PendingChequeHeldByAccount[]
-    >,
   listPendingChequesForAccountIds: (accountIds: number[]) =>
     ipcRenderer.invoke(
       'cheque:listPendingForAccountIds',

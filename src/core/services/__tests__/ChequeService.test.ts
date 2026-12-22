@@ -5,6 +5,7 @@ import { LedgerService } from '../LedgerService';
 import type { SessionContext } from '../../ports';
 import { BetterSqliteDriver } from '../../../main/adapters/BetterSqliteDriver';
 import { bootstrapDatabase } from '../../db/bootstrap';
+import { pendingHeldFromCheques } from '../../../lib/pendingChequeHeld';
 
 jest.mock('electron-log', () => ({
   error: jest.fn(),
@@ -460,29 +461,30 @@ describe('ChequeService', () => {
       receivedDate: '2026-01-01',
     });
 
-    const held = await fx.cheque.getPendingChequeHeldByAccountIds([
+    const listed = await fx.cheque.listPendingChequesForAccountIds([
       fx.shopId,
       shopB,
       99999,
     ]);
+    const held = pendingHeldFromCheques(listed, [fx.shopId, shopB, 99999]);
     const byId = new Map(held.map((h) => [h.accountId, h]));
     // HELD-0 has a single tag with no amount → full 80 imputed
     expect(byId.get(fx.shopId)).toEqual({
       accountId: fx.shopId,
       heldAmount: 140,
-      chequeCount: 2,
       unspecifiedCount: 0,
     });
     expect(byId.get(shopB)).toEqual({
       accountId: shopB,
       heldAmount: 50,
-      chequeCount: 1,
       unspecifiedCount: 0,
     });
     expect(byId.has(99999)).toBe(false);
 
-    const listed = await fx.cheque.listPendingChequesForAccountIds([fx.shopId]);
-    expect(listed.map((c) => c.chequeNumber).sort()).toEqual([
+    const listedForShop = await fx.cheque.listPendingChequesForAccountIds([
+      fx.shopId,
+    ]);
+    expect(listedForShop.map((c) => c.chequeNumber).sort()).toEqual([
       'HELD-0',
       'HELD-1',
     ]);
@@ -503,21 +505,20 @@ describe('ChequeService', () => {
       allocations: [{ accountId: fx.shopId }, { accountId: shopB }],
     });
 
-    const held = await fx.cheque.getPendingChequeHeldByAccountIds([
+    const listed = await fx.cheque.listPendingChequesForAccountIds([
       fx.shopId,
       shopB,
     ]);
+    const held = pendingHeldFromCheques(listed, [fx.shopId, shopB]);
     const byId = new Map(held.map((h) => [h.accountId, h]));
     expect(byId.get(fx.shopId)).toEqual({
       accountId: fx.shopId,
       heldAmount: 45,
-      chequeCount: 1,
       unspecifiedCount: 0,
     });
     expect(byId.get(shopB)).toEqual({
       accountId: shopB,
       heldAmount: 45,
-      chequeCount: 1,
       unspecifiedCount: 0,
     });
   });
@@ -537,21 +538,20 @@ describe('ChequeService', () => {
       allocations: [{ accountId: fx.shopId, amount: 70 }, { accountId: shopB }],
     });
 
-    const held = await fx.cheque.getPendingChequeHeldByAccountIds([
+    const listed = await fx.cheque.listPendingChequesForAccountIds([
       fx.shopId,
       shopB,
     ]);
+    const held = pendingHeldFromCheques(listed, [fx.shopId, shopB]);
     const byId = new Map(held.map((h) => [h.accountId, h]));
     expect(byId.get(fx.shopId)).toEqual({
       accountId: fx.shopId,
       heldAmount: 70,
-      chequeCount: 1,
       unspecifiedCount: 0,
     });
     expect(byId.get(shopB)).toEqual({
       accountId: shopB,
       heldAmount: 0,
-      chequeCount: 0,
       unspecifiedCount: 1,
     });
   });

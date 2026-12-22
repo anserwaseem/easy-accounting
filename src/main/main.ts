@@ -1542,11 +1542,6 @@ app
         chequeService.getUnresolvedCheques(filters),
     );
     ipcMain.handle(
-      'cheque:pendingHeldByAccountIds',
-      (_, accountIds: number[]) =>
-        chequeService.getPendingChequeHeldByAccountIds(accountIds),
-    );
-    ipcMain.handle(
       'cheque:listPendingForAccountIds',
       (_, accountIds: number[]) =>
         chequeService.listPendingChequesForAccountIds(accountIds),

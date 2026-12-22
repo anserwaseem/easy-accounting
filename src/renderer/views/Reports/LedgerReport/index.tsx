@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { format } from 'date-fns';
 import { Button } from 'renderer/shad/ui/button';
 import { Download, Printer, RefreshCw } from 'lucide-react';
@@ -13,7 +13,7 @@ import {
   saveIncludeCheques,
   usePendingChequeHeldOverlay,
 } from '@/renderer/hooks/usePendingChequeHeldOverlay';
-import type { Cheque, LedgerView } from '@/types';
+import type { LedgerView } from '@/types';
 import { formatLocalizedDisplayDate } from '@/lib/displayDate';
 import {
   exportReportToExcel,
@@ -222,7 +222,6 @@ const LedgerReportPage = () => {
   const [includeCheques, setIncludeCheques] = useState(() =>
     loadIncludeCheques('ledgerReport'),
   );
-  const [pendingCheques, setPendingCheques] = useState<Cheque[]>([]);
 
   const overlayAccountIds = useMemo(
     () =>
@@ -234,30 +233,11 @@ const LedgerReportPage = () => {
     [familyMode, familyAccountIds, selectedAccount],
   );
 
-  const { heldFor } = usePendingChequeHeldOverlay(
+  const { heldFor, cheques: pendingCheques } = usePendingChequeHeldOverlay(
     overlayAccountIds,
     includeCheques,
   );
   const chequeHeld = heldFor(overlayAccountIds, selectedAccount ?? 0);
-
-  useEffect(() => {
-    if (!includeCheques || overlayAccountIds.length === 0) {
-      setPendingCheques([]);
-      return;
-    }
-    let cancelled = false;
-    window.electron
-      .listPendingChequesForAccountIds(overlayAccountIds)
-      .then((rows) => {
-        if (!cancelled) setPendingCheques(rows ?? []);
-      })
-      .catch(() => {
-        if (!cancelled) setPendingCheques([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [includeCheques, overlayAccountIds]);
 
   const latestBalance = rangeResponse?.closingBalance
     ? `${getFormattedCurrency(rangeResponse.closingBalance.balance).trim()} ${

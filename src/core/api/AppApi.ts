@@ -42,7 +42,6 @@ import type {
   ChequeStatus,
   RecordChequeInput,
   ClearChequeInput,
-  PendingChequeHeldByAccount,
   AccountCollectionRole,
   CollectionSource,
   UpdateJournalFields,
@@ -348,9 +347,6 @@ export interface AppApi {
     chartId?: number;
     tourId?: number;
   }) => Promise<Cheque[]>;
-  getPendingChequeHeldByAccountIds: (
-    accountIds: number[],
-  ) => Promise<PendingChequeHeldByAccount[]>;
   listPendingChequesForAccountIds: (accountIds: number[]) => Promise<Cheque[]>;
   /** @platform electron — web uses the browser Notification API instead */
   showChequeDueNotification?: (count: number) => Promise<void>;

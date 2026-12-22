@@ -1090,8 +1090,6 @@ export interface PendingChequeHeldByAccount {
    * positive splits) an equal share of the full cheque amount per tag
    */
   heldAmount: number;
-  /** distinct pending cheques contributing heldAmount > 0 on this account */
-  chequeCount: number;
   /**
    * distinct pending cheques still TBD here (zero tag beside a positive
    * split on the same cheque — fully-unspecified cheques are imputed, not TBD)

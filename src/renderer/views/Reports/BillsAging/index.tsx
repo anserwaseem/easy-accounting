@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState, useCallback } from 'react';
+import React, { useMemo, useState, useCallback } from 'react';
 import { format } from 'date-fns';
 import { uniq } from 'lodash';
 import { Button } from 'renderer/shad/ui/button';
@@ -13,7 +13,6 @@ import {
   saveIncludeCheques,
   usePendingChequeHeldOverlay,
 } from '@/renderer/hooks/usePendingChequeHeldOverlay';
-import type { Cheque } from '@/types';
 import type {
   BillsAgingAccount,
   BillItem,
@@ -695,30 +694,10 @@ const BillsAgingPage = () => {
       ),
     [visibleAccounts],
   );
-  const { heldFor } = usePendingChequeHeldOverlay(
+  const { heldFor, cheques: pendingCheques } = usePendingChequeHeldOverlay(
     overlayAccountIds,
     includeCheques,
   );
-  const [pendingCheques, setPendingCheques] = useState<Cheque[]>([]);
-  useEffect(() => {
-    // load pending cheques for FIFO Received columns when overlay is on
-    if (!includeCheques || overlayAccountIds.length === 0) {
-      setPendingCheques([]);
-      return undefined;
-    }
-    let cancelled = false;
-    window.electron
-      .listPendingChequesForAccountIds(overlayAccountIds)
-      .then((rows) => {
-        if (!cancelled) setPendingCheques(rows ?? []);
-      })
-      .catch(() => {
-        if (!cancelled) setPendingCheques([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [includeCheques, overlayAccountIds]);
 
   // cash aging + optional due-date FIFO cheque steps under Received
   const displayAccounts = useMemo(
