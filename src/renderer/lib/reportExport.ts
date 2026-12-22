@@ -173,11 +173,16 @@ function buildWorksheet<T extends Record<string, unknown>>(
         applyReadingOrder(ws.getRow(r + 1).getCell(c + 1), col.readingOrder);
       }
     }
-    // repeated-city marker stays readable but quiet, same as the printed sheet
+    // repeated-city marker stays readable but quiet, same as the printed sheet.
+    // rtl columns already park Urdu city names on the right; // is latin, so
+    // Excel leaves it on the left unless the cell is explicitly right-aligned.
     for (let r = dataStartRow; r < aoa.length; r++) {
       const cell = ws.getRow(r + 1).getCell(c + 1);
       if (cell.value === '//') {
         cell.font = { ...cell.font, color: { argb: 'FFBDBDBD' } };
+        if (col.readingOrder === 'rtl') {
+          cell.alignment = { ...cell.alignment, horizontal: 'right' };
+        }
       }
     }
   });
