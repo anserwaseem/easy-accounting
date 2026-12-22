@@ -1,28 +1,11 @@
 import {
   agingStatusText,
   billsAgingLabels,
-  displayAgingAccountName,
-  displayAgingCity,
   localizedAgingBillNumber,
   markRepeatedAgingCities,
 } from '../billsAgingLabels';
 
 describe('billsAgingLabels', () => {
-  it('falls back to the English account name when Urdu is missing', () => {
-    expect(
-      displayAgingAccountName(
-        { accountName: 'Yumna', accountNameUrdu: '  ' },
-        'ur',
-      ),
-    ).toBe('Yumna');
-    expect(
-      displayAgingAccountName(
-        { accountName: 'Yumna', accountNameUrdu: 'یمنٰی' },
-        'ur',
-      ),
-    ).toBe('یمنٰی');
-  });
-
   it('localizes opening balance and status duration in Urdu', () => {
     expect(localizedAgingBillNumber('Opening Balance', 'ur')).toBe(
       'ابتدائی بقایا',
@@ -52,18 +35,6 @@ describe('billsAgingLabels', () => {
     expect(labels.accountCode).toBe('اکاؤنٹ کوڈ');
     expect(labels.city).toBe('شہر');
     expect(labels.byHead).toBe('By Head');
-  });
-
-  it('falls back to the English city when Urdu is missing', () => {
-    expect(displayAgingCity({ city: 'Lahore', cityUrdu: '  ' }, 'ur')).toBe(
-      'Lahore',
-    );
-    expect(displayAgingCity({ city: 'Lahore', cityUrdu: 'لاہور' }, 'ur')).toBe(
-      'لاہور',
-    );
-    expect(displayAgingCity({ city: 'Lahore', cityUrdu: 'لاہور' }, 'en')).toBe(
-      'Lahore',
-    );
   });
 
   it('marks a repeated city with // and leaves a blank city blank', () => {

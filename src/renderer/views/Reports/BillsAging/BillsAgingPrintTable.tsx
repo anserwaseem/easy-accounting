@@ -14,14 +14,12 @@ import type { BillsAging, BillsAgingRow } from './types';
 import {
   agingStatusText,
   billsAgingLabels,
-  displayAgingAccountName,
-  displayAgingCity,
-  displayAgingHeadName,
   markRepeatedAgingCities,
   REPEATED_CITY,
   localizedAgingBillNumber,
   type BillsAgingLanguage,
 } from './billsAgingLabels';
+import { localizedLabel } from '@/lib/localizedLabel';
 import './PrintStyles.css';
 
 interface BillsAgingPrintTableProps {
@@ -204,22 +202,20 @@ export const BillsAgingPrintTable: FC<BillsAgingPrintTableProps> = React.memo(
                   <TableCell>
                     {row.accountCode}
                     {showHeadNames && row.headName
-                      ? ` — ${displayAgingHeadName(
+                      ? ` — ${localizedLabel(
+                          language,
                           row.headName,
                           row.headNameUrdu,
-                          language,
                         )}`
                       : ''}
                   </TableCell>
                 )}
                 {vc('accountName') && (
                   <TableCell>
-                    {displayAgingAccountName(
-                      {
-                        accountName: row.accountName ?? '',
-                        accountNameUrdu: row.accountNameUrdu,
-                      },
+                    {localizedLabel(
                       language,
+                      row.accountName,
+                      row.accountNameUrdu,
                     )}
                   </TableCell>
                 )}
@@ -232,10 +228,7 @@ export const BillsAgingPrintTable: FC<BillsAgingPrintTableProps> = React.memo(
                     }
                   >
                     {row.cityDisplay ??
-                      displayAgingCity(
-                        { city: row.city, cityUrdu: row.cityUrdu },
-                        language,
-                      )}
+                      localizedLabel(language, row.city, row.cityUrdu)}
                   </TableCell>
                 )}
                 {vc('billNumber') && <TableCell>{row.billNumber}</TableCell>}

@@ -1,4 +1,6 @@
-export type BillsAgingLanguage = 'en' | 'ur';
+import { localizedLabel, type ReportLanguage } from '@/lib/localizedLabel';
+
+export type BillsAgingLanguage = ReportLanguage;
 
 export interface BillsAgingLabels {
   title: string;
@@ -215,31 +217,6 @@ export const localizedAgingBillNumber = (
   return billNumber;
 };
 
-const trimmed = (value: string | null | undefined): string =>
-  (value ?? '').trim();
-
-export const displayAgingAccountName = (
-  account: { accountName: string; accountNameUrdu?: string | null },
-  language: BillsAgingLanguage = 'en',
-): string => {
-  if (language === 'ur') {
-    const urdu = trimmed(account.accountNameUrdu);
-    if (urdu) return urdu;
-  }
-  return account.accountName;
-};
-
-export const displayAgingCity = (
-  account: { city?: string | null; cityUrdu?: string | null },
-  language: BillsAgingLanguage = 'en',
-): string => {
-  if (language === 'ur') {
-    const urdu = trimmed(account.cityUrdu);
-    if (urdu) return urdu;
-  }
-  return trimmed(account.city);
-};
-
 /** repeated city on the next print/export row, matching the collection sheet */
 export const REPEATED_CITY = '//';
 
@@ -253,24 +230,9 @@ export const markRepeatedAgingCities = (
 ): void => {
   let previous = '';
   rows.forEach((row) => {
-    const city = displayAgingCity(
-      { city: row.city, cityUrdu: row.cityUrdu },
-      language,
-    );
+    const city = localizedLabel(language, row.city, row.cityUrdu);
     row.cityDisplay =
       city.length > 0 && city === previous ? REPEATED_CITY : city;
     previous = city;
   });
-};
-
-export const displayAgingHeadName = (
-  headName: string | undefined,
-  headNameUrdu: string | null | undefined,
-  language: BillsAgingLanguage = 'en',
-): string => {
-  if (language === 'ur') {
-    const urdu = trimmed(headNameUrdu);
-    if (urdu) return urdu;
-  }
-  return headName ?? '';
 };

@@ -31,11 +31,10 @@ import type { BillReceipt, BillsAging, BillsAgingAccount } from './types';
 import {
   agingStatusText,
   billsAgingLabels,
-  displayAgingAccountName,
-  displayAgingHeadName,
   localizedAgingBillNumber,
   type BillsAgingLanguage,
 } from './billsAgingLabels';
+import { localizedLabel } from '@/lib/localizedLabel';
 
 interface BillsAgingTablesProps {
   billsAging: BillsAging;
@@ -314,14 +313,19 @@ const AccountCard: FC<AccountCardProps> = React.memo(
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h3 className="text-lg font-semibold">
               {account.accountCode} (
-              {displayAgingAccountName(account, language)})
+              {localizedLabel(
+                language,
+                account.accountName,
+                account.accountNameUrdu,
+              )}
+              )
               {showHeadNames && account.headName && (
                 <span className="ml-2 text-sm font-normal text-muted-foreground">
                   —{' '}
-                  {displayAgingHeadName(
+                  {localizedLabel(
+                    language,
                     account.headName,
                     account.headNameUrdu,
-                    language,
                   )}
                 </span>
               )}

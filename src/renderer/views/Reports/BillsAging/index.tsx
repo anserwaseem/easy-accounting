@@ -87,11 +87,9 @@ import { combineFamilyAging } from './combineFamilyAging';
 import {
   agingStatusText,
   billsAgingLabels,
-  displayAgingAccountName,
-  displayAgingCity,
-  displayAgingHeadName,
   type BillsAgingLanguage,
 } from './billsAgingLabels';
+import { localizedLabel } from '@/lib/localizedLabel';
 
 type BillsAgingExportRow = {
   accountCode?: number | string;
@@ -164,18 +162,14 @@ export const buildBillsAgingExportPayload = (
 
     return {
       accountCode: row.accountCode,
-      accountName: displayAgingAccountName(
-        {
-          accountName: row.accountName ?? '',
-          accountNameUrdu: row.accountNameUrdu,
-        },
+      accountName: localizedLabel(
         language,
+        row.accountName,
+        row.accountNameUrdu,
       ),
-      city:
-        row.cityDisplay ??
-        displayAgingCity({ city: row.city, cityUrdu: row.cityUrdu }, language),
+      city: row.cityDisplay ?? localizedLabel(language, row.city, row.cityUrdu),
       headName: showHeadNames
-        ? displayAgingHeadName(row.headName, row.headNameUrdu, language)
+        ? localizedLabel(language, row.headName, row.headNameUrdu)
         : undefined,
       billNumber: row.billNumber,
       tierBreakdown: row.tierBreakdown,
@@ -608,7 +602,13 @@ const BillsAgingPage = () => {
             (member) => !isTypedPartyAccount(member, typingContext),
           );
           const member = base ?? members[0];
-          return member ? displayAgingAccountName(member, language).trim() : '';
+          return member
+            ? localizedLabel(
+                language,
+                member.accountName,
+                member.accountNameUrdu,
+              )
+            : '';
         },
         'asc',
       );
@@ -623,7 +623,9 @@ const BillsAgingPage = () => {
             (member) => !isTypedPartyAccount(member, typingContext),
           );
           const member = base ?? members[0];
-          const city = member ? displayAgingCity(member, language) : '';
+          const city = member
+            ? localizedLabel(language, member.city, member.cityUrdu)
+            : '';
           // empty cities sort after named ones
           return city || '\uffff';
         },
@@ -1545,10 +1547,10 @@ const BillsAgingPage = () => {
                   className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-muted/60 border border-border/60 text-xs"
                 >
                   <span className="text-muted-foreground font-medium">
-                    {displayAgingHeadName(
+                    {localizedLabel(
+                      language,
                       head,
                       charts.find((chart) => chart.name === head)?.nameUrdu,
-                      language,
                     )}
                     :
                   </span>
@@ -1575,10 +1577,10 @@ const BillsAgingPage = () => {
           {familyMode ? labels.combinedTitle : labels.title} {labels.reportFor}{' '}
           {selectedHead === ALL_PARTIES_HEAD
             ? labels.allParties
-            : displayAgingHeadName(
+            : localizedLabel(
+                language,
                 selectedHead,
                 charts.find((chart) => chart.name === selectedHead)?.nameUrdu,
-                language,
               )}{' '}
           {labels.onDate} {formatLocalizedDisplayDate(selectedDate, language)}
         </h1>
@@ -1595,11 +1597,11 @@ const BillsAgingPage = () => {
                 ? `${labels.noEntriesFor} ${
                     isAllParties
                       ? labels.allParties
-                      : displayAgingHeadName(
+                      : localizedLabel(
+                          language,
                           selectedHead,
                           charts.find((chart) => chart.name === selectedHead)
                             ?.nameUrdu,
-                          language,
                         )
                   } ${labels.duringPeriod} ${formatLocalizedDisplayDate(
                     startDate,

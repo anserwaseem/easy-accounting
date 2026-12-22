@@ -7,6 +7,7 @@ import {
   type DisplayDateLocale,
 } from '@/lib/displayDate';
 import { formatJournalDiscountLabel } from '@/lib/journalDiscountLabel';
+import { localizedLabel } from '@/lib/localizedLabel';
 import {
   buildPartyTypingContext,
   splitPartyCode,
@@ -136,18 +137,6 @@ interface FamilyMember {
   bills: CollectionSheetBill[];
 }
 
-const pickLabel = (
-  language: CollectionSheetLanguage,
-  english: string,
-  urdu: string | null | undefined,
-): string => {
-  if (language === 'ur') {
-    const urduLabel = trim(urdu ?? '');
-    if (urduLabel) return urduLabel;
-  }
-  return trim(english);
-};
-
 /** Dr stays positive. Cr flips to a minus. */
 export const signedSheetBalance = (
   balance: number,
@@ -238,9 +227,9 @@ const familyMember = (
   const codeLower = code.toLowerCase();
   const { baseCode, suffix } = splitPartyCode(code);
   const suffixLower = suffix.toLowerCase();
-  const shop = pickLabel(language, account.name, account.nameUrdu);
-  const addr = pickLabel(language, account.address ?? '', account.addressUrdu);
-  const city = pickLabel(language, account.city ?? '', account.cityUrdu);
+  const shop = localizedLabel(language, account.name, account.nameUrdu);
+  const addr = localizedLabel(language, account.address, account.addressUrdu);
+  const city = localizedLabel(language, account.city, account.cityUrdu);
   let address = addr || city || '';
   if (addr && city) {
     address = language === 'ur' ? `${addr}، ${city}` : `${addr}, ${city}`;
@@ -326,7 +315,7 @@ const baseDisplay = (
   const { baseName } = splitPartyName(tier.account.name ?? '');
   const { baseCode } = splitPartyCode(trim(String(tier.account.code ?? '')));
   return {
-    shop: pickLabel(language, baseName, undefined),
+    shop: localizedLabel(language, baseName),
     city: tier.city,
     address: tier.address,
     code: baseCode || trim(String(tier.account.code ?? '')),
