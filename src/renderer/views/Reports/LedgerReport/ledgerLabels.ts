@@ -11,6 +11,10 @@ export const ledgerReportLabels = (
   credit: string;
   balance: string;
   balanceType: string;
+  includeCheques: string;
+  chequesHeld: string;
+  netAfterCheques: string;
+  pendingCheques: string;
 } => {
   if (language === 'ur') {
     return {
@@ -22,6 +26,10 @@ export const ledgerReportLabels = (
       credit: 'جمع',
       balance: 'بقایا',
       balanceType: 'قسم',
+      includeCheques: 'چیک شامل کریں',
+      chequesHeld: 'زیرِ التوا چیک',
+      netAfterCheques: 'چیک کے بعد بقایا',
+      pendingCheques: 'زیرِ التوا چیک',
     };
   }
   return {
@@ -33,6 +41,10 @@ export const ledgerReportLabels = (
     credit: 'Credit',
     balance: 'Balance',
     balanceType: 'Type',
+    includeCheques: 'Include cheques',
+    chequesHeld: 'Cheques held',
+    netAfterCheques: 'Net after cheques',
+    pendingCheques: 'Pending cheques',
   };
 };
 

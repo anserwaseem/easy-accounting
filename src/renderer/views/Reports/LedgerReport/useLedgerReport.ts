@@ -92,7 +92,8 @@ export const useLedgerReport = (
   }, [fetchAccounts]);
 
   useEffect(() => {
-    if (!familyMode) return;
+    // load item types up front so Combined family ids (and cheque overlay)
+    // are ready as soon as the user switches Single → Combined
     if (itemTypes.length > 0) return;
     (async () => {
       try {
@@ -102,7 +103,7 @@ export const useLedgerReport = (
         setItemTypes([]);
       }
     })();
-  }, [familyMode, itemTypes.length]);
+  }, [itemTypes.length]);
 
   const itemTypeNames = useMemo(
     () => itemTypes.map((t) => t.name).filter(Boolean),

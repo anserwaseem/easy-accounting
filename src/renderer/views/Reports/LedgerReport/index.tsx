@@ -4,8 +4,7 @@ import { Button } from 'renderer/shad/ui/button';
 import { Download, Printer, RefreshCw } from 'lucide-react';
 import { cn, getFormattedCurrency } from 'renderer/lib/utils';
 import { Card } from 'renderer/shad/ui/card';
-import { Checkbox } from 'renderer/shad/ui/checkbox';
-import { Label } from 'renderer/shad/ui/label';
+import { IncludeChequesToggle } from '@/renderer/components/IncludeChequesToggle';
 import { ReportLayout } from 'renderer/components/ReportLayout';
 import { ReportFilter, ReportHeader } from 'renderer/components/ReportHeader';
 import VirtualSelect from '@/renderer/components/VirtualSelect';
@@ -41,6 +40,7 @@ import { ledgerPrintStyles } from './ledgerPrintStyles';
 import { LedgerReportTable } from './LedgerReportTable';
 import { useLedgerReport } from './useLedgerReport';
 import { ledgerReportLabels, localizedBalanceType } from './ledgerLabels';
+import { ledgerChequeOverlayAccountIds } from './ledgerChequeOverlay';
 
 type LedgerReportRow = {
   date: string | Date;
@@ -224,10 +224,15 @@ const LedgerReportPage = () => {
   );
   const [pendingCheques, setPendingCheques] = useState<Cheque[]>([]);
 
-  const overlayAccountIds = useMemo(() => {
-    if (familyMode && familyAccountIds.length > 0) return familyAccountIds;
-    return selectedAccount != null ? [selectedAccount] : [];
-  }, [familyMode, familyAccountIds, selectedAccount]);
+  const overlayAccountIds = useMemo(
+    () =>
+      ledgerChequeOverlayAccountIds(
+        familyMode,
+        selectedAccount,
+        familyAccountIds,
+      ),
+    [familyMode, familyAccountIds, selectedAccount],
+  );
 
   const { heldFor } = usePendingChequeHeldOverlay(
     overlayAccountIds,
@@ -351,25 +356,6 @@ const LedgerReportPage = () => {
                     {familyMode ? 'Combined' : 'Single'}
                   </Button>
                 </ReportFilter>
-                <ReportFilter label="Cheques:">
-                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <Checkbox
-                      id="ledger-include-cheques"
-                      checked={includeCheques}
-                      onCheckedChange={(v) => {
-                        const next = Boolean(v);
-                        setIncludeCheques(next);
-                        saveIncludeCheques('ledgerReport', next);
-                      }}
-                    />
-                    <Label
-                      htmlFor="ledger-include-cheques"
-                      className="cursor-pointer whitespace-nowrap"
-                    >
-                      Include
-                    </Label>
-                  </div>
-                </ReportFilter>
                 <ReportFilter label="Language:">
                   <div className="flex rounded-md border">
                     <Button
@@ -459,36 +445,54 @@ const LedgerReportPage = () => {
               </>
             }
           />
-          {selectedAccount && !isLoading && latestBalance && (
-            <div className="print:hidden text-right text-sm text-muted-foreground space-y-1">
-              <div>
-                Closing Balance:{' '}
-                <span className="font-semibold">{latestBalance}</span>
-              </div>
-              {includeCheques ? (
-                <div className="space-y-0.5">
+          {selectedAccount && !isLoading ? (
+            <div className="print:hidden flex flex-wrap items-start justify-between gap-3">
+              <IncludeChequesToggle
+                id="ledger-include-cheques"
+                checked={includeCheques}
+                label={_reportLabels.includeCheques}
+                onCheckedChange={(next) => {
+                  setIncludeCheques(next);
+                  saveIncludeCheques('ledgerReport', next);
+                }}
+              />
+              {latestBalance ? (
+                <div className="ml-auto text-right text-sm text-muted-foreground space-y-1">
                   <div>
-                    Cheques held:{' '}
-                    <span className="font-semibold tabular-nums">
-                      {getFormattedCurrency(chequeHeld.heldAmount).trim()}
-                    </span>
-                    {chequeHeld.unspecifiedCount > 0
-                      ? ` (${chequeHeld.unspecifiedCount} TBD)`
-                      : ''}
+                    Closing Balance:{' '}
+                    <span className="font-semibold">{latestBalance}</span>
                   </div>
-                  {netAfterCheques != null ? (
-                    <div>
-                      Net after cheques:{' '}
-                      <span className="font-semibold tabular-nums">
-                        {getFormattedCurrency(Math.abs(netAfterCheques)).trim()}{' '}
-                        {netAfterCheques < 0 ? 'Cr' : 'Dr'}
-                      </span>
+                  {includeCheques ? (
+                    <div className="space-y-0.5">
+                      <div>
+                        {_reportLabels.chequesHeld}:{' '}
+                        <span className="font-semibold tabular-nums">
+                          {getFormattedCurrency(chequeHeld.heldAmount).trim()}
+                        </span>
+                        {chequeHeld.unspecifiedCount > 0
+                          ? ` (${chequeHeld.unspecifiedCount} TBD)`
+                          : ''}
+                      </div>
+                      {netAfterCheques != null ? (
+                        <div>
+                          {_reportLabels.netAfterCheques}:{' '}
+                          <span className="font-semibold tabular-nums">
+                            {getFormattedCurrency(
+                              Math.abs(netAfterCheques),
+                            ).trim()}{' '}
+                            {localizedBalanceType(
+                              language,
+                              netAfterCheques < 0 ? 'Cr' : 'Dr',
+                            )}
+                          </span>
+                        </div>
+                      ) : null}
                     </div>
                   ) : null}
                 </div>
               ) : null}
             </div>
-          )}
+          ) : null}
           {familyMode && selectedAccount && !isLoading && (
             <div className="print:hidden text-xs text-muted-foreground">
               Included accounts:{' '}
@@ -504,7 +508,13 @@ const LedgerReportPage = () => {
           pendingCheques.length > 0 ? (
             <div className="print:hidden rounded-md border bg-muted/40 px-3 py-2 text-sm">
               <div className="font-medium mb-1">
-                Pending cheques ({pendingCheques.length})
+                {_reportLabels.pendingCheques} ({pendingCheques.length})
+                {familyMode ? (
+                  <span className="font-normal text-muted-foreground">
+                    {' '}
+                    · family
+                  </span>
+                ) : null}
               </div>
               <ul className="space-y-1 text-muted-foreground">
                 {pendingCheques.map((c) => {

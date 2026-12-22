@@ -11,8 +11,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { Button } from '@/renderer/shad/ui/button';
-import { Checkbox } from '@/renderer/shad/ui/checkbox';
-import { Label } from '@/renderer/shad/ui/label';
+import { IncludeChequesToggle } from '@/renderer/components/IncludeChequesToggle';
 import {
   loadIncludeCheques,
   saveIncludeCheques,
@@ -495,23 +494,6 @@ const CollectionSheetPage: React.FC = () => {
           filters={
             <div className="flex flex-wrap items-center gap-3">
               <LanguageToggle language={language} onChange={setLanguage} />
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Checkbox
-                  id="collection-include-cheques"
-                  checked={includeCheques}
-                  onCheckedChange={(v) => {
-                    const next = Boolean(v);
-                    setIncludeCheques(next);
-                    saveIncludeCheques('collectionSheet', next);
-                  }}
-                />
-                <Label
-                  htmlFor="collection-include-cheques"
-                  className="cursor-pointer"
-                >
-                  Include cheques
-                </Label>
-              </div>
               <div className="flex items-center gap-2">
                 <span className="text-sm text-muted-foreground">Agent:</span>
                 <Select
@@ -578,6 +560,15 @@ const CollectionSheetPage: React.FC = () => {
                   </SelectContent>
                 </Select>
               </div>
+              <IncludeChequesToggle
+                id="collection-include-cheques"
+                checked={includeCheques}
+                label={language === 'ur' ? 'چیک شامل کریں' : 'Include cheques'}
+                onCheckedChange={(next) => {
+                  setIncludeCheques(next);
+                  saveIncludeCheques('collectionSheet', next);
+                }}
+              />
             </div>
           }
           actions={
