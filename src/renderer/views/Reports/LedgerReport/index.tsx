@@ -561,7 +561,6 @@ const LedgerReportPage = () => {
                 <IncludeChequesToggle
                   id="ledger-include-cheques"
                   checked={includeCheques}
-                  label={_reportLabels.includeCheques}
                   onCheckedChange={(next) => {
                     setIncludeCheques(next);
                     saveIncludeCheques('ledgerReport', next);

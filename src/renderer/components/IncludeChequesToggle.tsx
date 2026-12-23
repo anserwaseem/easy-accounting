@@ -6,15 +6,13 @@ interface IncludeChequesToggleProps {
   id: string;
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
-  label: string;
 }
 
-/** compact report toggle; keep it on the same row as other labeled filters */
+/** compact report toggle; the control name stays English on every report */
 export const IncludeChequesToggle: FC<IncludeChequesToggleProps> = ({
   id,
   checked,
   onCheckedChange,
-  label,
 }) => (
   <div className="flex h-9 items-center gap-2 text-sm text-muted-foreground">
     <Checkbox
@@ -23,7 +21,7 @@ export const IncludeChequesToggle: FC<IncludeChequesToggleProps> = ({
       onCheckedChange={(value) => onCheckedChange(Boolean(value))}
     />
     <Label htmlFor={id} className="cursor-pointer whitespace-nowrap">
-      {label}
+      Include cheques
     </Label>
   </div>
 );
