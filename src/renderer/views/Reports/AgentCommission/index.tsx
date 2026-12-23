@@ -189,27 +189,34 @@ const AgentCommissionReportPage: React.FC = () => {
   const [salesInvoiceGrouping, setSalesInvoiceGrouping] =
     useState<CommissionSalesInvoiceGrouping>('invoice');
 
-  const agentCommissionLineColumnSpecs = [
-    { id: 'date', label: 'Date' },
-    { id: 'invoiceNumber', label: 'Inv #' },
-    { id: 'customerCode', label: 'Code' },
-    { id: 'customerName', label: 'Name' },
-    { id: 'item', label: 'Item / SKU' },
-    { id: 'type', label: 'Type' },
-    { id: 'quantity', label: 'Qty' },
-    { id: 'price', label: 'Price' },
-    { id: 'charged', label: 'Charged' },
-    { id: 'rate', label: 'Rate' },
-    { id: 'commission', label: 'Commission' },
-  ];
-  const agentCommissionLineColumnIds = agentCommissionLineColumnSpecs.map(
-    (column) => column.id,
+  // sidebar only drives the By Invoice tab (and Sales Invoices print/excel)
+  const invoiceColumnSpecs = useMemo(
+    () => [
+      { id: 'date', label: 'Date' },
+      { id: 'invoiceNumber', label: 'Sale #' },
+      { id: 'customerCode', label: 'Code' },
+      { id: 'customerName', label: 'Name' },
+      ...(salesInvoiceGrouping === 'type'
+        ? [
+            { id: 'type', label: 'Type' },
+            { id: 'discount', label: 'Discount' },
+          ]
+        : []),
+      { id: 'quantity', label: 'Units' },
+      { id: 'charged', label: 'Charged' },
+      { id: 'commission', label: 'Commission' },
+    ],
+    [salesInvoiceGrouping],
+  );
+  const invoiceColumnIds = useMemo(
+    () => invoiceColumnSpecs.map((column) => column.id),
+    [invoiceColumnSpecs],
   );
   const columnVisibility = useReportColumnVisibility(
-    'agent-commission',
-    agentCommissionLineColumnIds,
+    'agent-commission-invoices',
+    invoiceColumnIds,
   );
-  const visibleLineColumns = columnVisibility.included;
+  const visibleInvoiceColumns = columnVisibility.included;
 
   const persistFilters = useCallback(
     (
@@ -503,7 +510,7 @@ const AgentCommissionReportPage: React.FC = () => {
       title,
       subtitle,
       includeLineItems: true,
-      visibleColumns: visibleLineColumns,
+      visibleColumns: visibleInvoiceColumns,
       salesInvoiceGrouping,
     });
   };
@@ -586,6 +593,7 @@ const AgentCommissionReportPage: React.FC = () => {
       customerName: inv.accountName,
       qty: inv.totalQty,
       charged: Math.round(inv.totalCharged),
+      commission: Math.round(inv.totalCommission),
     }));
 
     const salesInvoicesSheet = {
@@ -635,17 +643,26 @@ const AgentCommissionReportPage: React.FC = () => {
           format: 'currency' as const,
           width: 14,
         },
+        {
+          key: 'commission',
+          header: 'Commission (Rs.)',
+          format: 'currency' as const,
+          width: 16,
+        },
       ].filter((column) => {
         const map: Record<string, string> = {
+          itemType: 'type',
+          discount: 'discount',
           date: 'date',
           invoiceNumber: 'invoiceNumber',
           customerCode: 'customerCode',
           customerName: 'customerName',
           qty: 'quantity',
           charged: 'charged',
+          commission: 'commission',
         };
         const pickerId = map[String(column.key)];
-        return pickerId ? visibleLineColumns.has(pickerId) : true;
+        return pickerId ? visibleInvoiceColumns.has(pickerId) : true;
       }),
       rows: salesInvoiceExportRows,
     };
@@ -805,31 +822,10 @@ const AgentCommissionReportPage: React.FC = () => {
           format: 'currency' as const,
           width: 16,
         },
-      ].filter((column) => {
-        const map: Record<string, string> = {
-          date: 'date',
-          invoiceNumber: 'invoiceNumber',
-          customerCode: 'customerCode',
-          customerName: 'customerName',
-          item: 'item',
-          itemType: 'type',
-          quantity: 'quantity',
-          price: 'price',
-          charged: 'charged',
-          rateType: 'rate',
-          rateValue: 'rate',
-          commission: 'commission',
-        };
-        const pickerId = map[String(column.key)];
-        return pickerId ? visibleLineColumns.has(pickerId) : true;
-      }),
+      ],
       rows: lineRows,
       footerRow: {
-        ...(visibleLineColumns.has('customerName')
-          ? { customerName: 'TOTAL' }
-          : visibleLineColumns.has('customerCode')
-          ? { customerCode: 'TOTAL' }
-          : {}),
+        customerName: 'TOTAL',
         quantity: report.totalQty,
         charged: Math.round(report.totalCharged),
         commission: Math.round(report.grossCommission),
@@ -843,27 +839,70 @@ const AgentCommissionReportPage: React.FC = () => {
   };
 
   const byTypeInvoices = salesInvoiceGrouping === 'type';
-  const invoiceDetailColSpan = byTypeInvoices ? 9 : 7;
+  const showInvoiceDate = visibleInvoiceColumns.has('date');
+  const showInvoiceNumber = visibleInvoiceColumns.has('invoiceNumber');
+  const showInvoiceCode = visibleInvoiceColumns.has('customerCode');
+  const showInvoiceName = visibleInvoiceColumns.has('customerName');
+  const showInvoiceCustomer = showInvoiceCode || showInvoiceName;
+  const showInvoiceType = byTypeInvoices && visibleInvoiceColumns.has('type');
+  const showInvoiceDiscount =
+    byTypeInvoices && visibleInvoiceColumns.has('discount');
+  const showInvoiceQty = visibleInvoiceColumns.has('quantity');
+  const showInvoiceCharged = visibleInvoiceColumns.has('charged');
+  const showInvoiceCommission = visibleInvoiceColumns.has('commission');
+  const invoiceLabelColSpan =
+    1 +
+    (showInvoiceDate ? 1 : 0) +
+    (showInvoiceNumber ? 1 : 0) +
+    (showInvoiceCustomer ? 1 : 0) +
+    (showInvoiceType ? 1 : 0) +
+    (showInvoiceDiscount ? 1 : 0);
+  const invoiceDetailColSpan =
+    invoiceLabelColSpan +
+    (showInvoiceQty ? 1 : 0) +
+    (showInvoiceCharged ? 1 : 0) +
+    (showInvoiceCommission ? 1 : 0);
 
   const renderInvoiceHeader = useCallback(
     () => (
       <tr className="bg-muted/80 text-muted-foreground font-semibold border-b text-xs">
         <th className="h-9 px-3 w-10" />
-        <th className="h-9 px-3 text-left w-28">Date</th>
-        <th className="h-9 px-3 text-left w-24">Invoice #</th>
-        <th className="h-9 px-3 text-left">Customer Account</th>
-        {byTypeInvoices ? (
+        {showInvoiceDate ? (
+          <th className="h-9 px-3 text-left w-28">Date</th>
+        ) : null}
+        {showInvoiceNumber ? (
+          <th className="h-9 px-3 text-left w-24">Invoice #</th>
+        ) : null}
+        {showInvoiceCustomer ? (
+          <th className="h-9 px-3 text-left">Customer Account</th>
+        ) : null}
+        {showInvoiceType ? (
           <th className="h-9 px-3 text-left w-16">Type</th>
         ) : null}
-        {byTypeInvoices ? (
+        {showInvoiceDiscount ? (
           <th className="h-9 px-3 text-left w-20">Discount</th>
         ) : null}
-        <th className="h-9 px-3 text-right w-24">Units</th>
-        <th className="h-9 px-3 text-right w-36">Invoice Total</th>
-        <th className="h-9 px-3 text-right w-36">Commission</th>
+        {showInvoiceQty ? (
+          <th className="h-9 px-3 text-right w-24">Units</th>
+        ) : null}
+        {showInvoiceCharged ? (
+          <th className="h-9 px-3 text-right w-36">Invoice Total</th>
+        ) : null}
+        {showInvoiceCommission ? (
+          <th className="h-9 px-3 text-right w-36">Commission</th>
+        ) : null}
       </tr>
     ),
-    [byTypeInvoices],
+    [
+      showInvoiceCharged,
+      showInvoiceCommission,
+      showInvoiceCustomer,
+      showInvoiceDate,
+      showInvoiceDiscount,
+      showInvoiceNumber,
+      showInvoiceQty,
+      showInvoiceType,
+    ],
   );
 
   const renderInvoiceItem = useCallback(
@@ -892,46 +931,62 @@ const AgentCommissionReportPage: React.FC = () => {
                 )}
               </Button>
             </td>
-            <td className="p-2.5 font-mono text-muted-foreground whitespace-nowrap">
-              {formatInvoiceDate(inv.invoiceDate)}
-            </td>
-            <td className="p-2.5 font-mono font-medium">
-              <Button
-                type="button"
-                variant="link"
-                className="h-auto p-0 text-xs font-mono font-semibold"
-                onClick={() => toggleInvoiceExpanded(inv.rowKey)}
-              >
-                #{inv.invoiceNumber}
-              </Button>
-            </td>
-            <td className="p-2.5 font-semibold">
-              {inv.accountName}
-              {inv.accountCode && (
-                <span className="text-muted-foreground font-mono font-normal text-[11px] ml-1.5">
-                  ({inv.accountCode})
-                </span>
-              )}
-            </td>
-            {byTypeInvoices ? (
+            {showInvoiceDate ? (
+              <td className="p-2.5 font-mono text-muted-foreground whitespace-nowrap">
+                {formatInvoiceDate(inv.invoiceDate)}
+              </td>
+            ) : null}
+            {showInvoiceNumber ? (
+              <td className="p-2.5 font-mono font-medium">
+                <Button
+                  type="button"
+                  variant="link"
+                  className="h-auto p-0 text-xs font-mono font-semibold"
+                  onClick={() => toggleInvoiceExpanded(inv.rowKey)}
+                >
+                  #{inv.invoiceNumber}
+                </Button>
+              </td>
+            ) : null}
+            {showInvoiceCustomer ? (
+              <td className="p-2.5 font-semibold">
+                {showInvoiceName ? inv.accountName : null}
+                {showInvoiceCode && inv.accountCode ? (
+                  <span
+                    className={`text-muted-foreground font-mono font-normal text-[11px] ${
+                      showInvoiceName ? 'ml-1.5' : ''
+                    }`}
+                  >
+                    {showInvoiceName ? `(${inv.accountCode})` : inv.accountCode}
+                  </span>
+                ) : null}
+              </td>
+            ) : null}
+            {showInvoiceType ? (
               <td className="p-2.5 text-muted-foreground">
                 {inv.itemTypeName ?? ''}
               </td>
             ) : null}
-            {byTypeInvoices ? (
+            {showInvoiceDiscount ? (
               <td className="p-2.5 font-mono text-muted-foreground whitespace-nowrap">
                 {inv.discountLabel ?? ''}
               </td>
             ) : null}
-            <td className="p-2.5 text-right font-mono">
-              {inv.totalQty.toLocaleString()}
-            </td>
-            <td className="p-2.5 text-right font-mono">
-              Rs. {formatMoney(inv.totalCharged)}
-            </td>
-            <td className="p-2.5 text-right font-mono font-semibold text-primary">
-              Rs. {formatMoney(inv.totalCommission)}
-            </td>
+            {showInvoiceQty ? (
+              <td className="p-2.5 text-right font-mono">
+                {inv.totalQty.toLocaleString()}
+              </td>
+            ) : null}
+            {showInvoiceCharged ? (
+              <td className="p-2.5 text-right font-mono">
+                Rs. {formatMoney(inv.totalCharged)}
+              </td>
+            ) : null}
+            {showInvoiceCommission ? (
+              <td className="p-2.5 text-right font-mono font-semibold text-primary">
+                Rs. {formatMoney(inv.totalCommission)}
+              </td>
+            ) : null}
           </>
         );
       }
@@ -1000,9 +1055,18 @@ const AgentCommissionReportPage: React.FC = () => {
       );
     },
     [
-      byTypeInvoices,
       expandedInvoices,
       invoiceDetailColSpan,
+      showInvoiceCharged,
+      showInvoiceCode,
+      showInvoiceCommission,
+      showInvoiceCustomer,
+      showInvoiceDate,
+      showInvoiceDiscount,
+      showInvoiceName,
+      showInvoiceNumber,
+      showInvoiceQty,
+      showInvoiceType,
       toggleInvoiceExpanded,
     ],
   );
@@ -1011,71 +1075,63 @@ const AgentCommissionReportPage: React.FC = () => {
     if (!report) return null;
     return (
       <tr className="bg-muted/90 font-semibold text-foreground border-t text-xs">
-        <td colSpan={byTypeInvoices ? 6 : 4} className="p-2.5">
+        <td colSpan={invoiceLabelColSpan} className="p-2.5">
           {byTypeInvoices
             ? `Total Across Type Rows (${invoicesList.length})`
             : `Total Across Invoices (${invoicesList.length} invoices)`}
         </td>
-        <td className="p-2.5 text-right font-mono">
-          {report.totalQty.toLocaleString()}
-        </td>
-        <td className="p-2.5 text-right font-mono">
-          Rs. {formatMoney(report.totalCharged)}
-        </td>
-        <td className="p-2.5 text-right font-mono font-semibold text-primary">
-          Rs. {formatMoney(report.grossCommission)}
-        </td>
+        {showInvoiceQty ? (
+          <td className="p-2.5 text-right font-mono">
+            {report.totalQty.toLocaleString()}
+          </td>
+        ) : null}
+        {showInvoiceCharged ? (
+          <td className="p-2.5 text-right font-mono">
+            Rs. {formatMoney(report.totalCharged)}
+          </td>
+        ) : null}
+        {showInvoiceCommission ? (
+          <td className="p-2.5 text-right font-mono font-semibold text-primary">
+            Rs. {formatMoney(report.grossCommission)}
+          </td>
+        ) : null}
       </tr>
     );
-  }, [byTypeInvoices, report, invoicesList.length]);
+  }, [
+    byTypeInvoices,
+    invoiceLabelColSpan,
+    invoicesList.length,
+    report,
+    showInvoiceCharged,
+    showInvoiceCommission,
+    showInvoiceQty,
+  ]);
 
   const renderLineHeader = useCallback(
     () => (
       <tr className="bg-muted/80 text-muted-foreground font-semibold border-b text-xs">
-        {visibleLineColumns.has('date') && (
-          <th className="h-9 px-3 text-left w-24">Date</th>
-        )}
-        {visibleLineColumns.has('invoiceNumber') && (
-          <th className="h-9 px-3 text-left w-20">Inv #</th>
-        )}
+        <th className="h-9 px-3 text-left w-24">Date</th>
+        <th className="h-9 px-3 text-left w-20">Inv #</th>
         <th className="h-9 px-3 text-left w-48">Customer</th>
-        {visibleLineColumns.has('item') && (
-          <th className="h-9 px-3 text-left">Item / SKU</th>
-        )}
-        {visibleLineColumns.has('type') && (
-          <th className="h-9 px-3 text-left w-20">Type</th>
-        )}
-        {visibleLineColumns.has('quantity') && (
-          <th className="h-9 px-3 text-right w-16">Qty</th>
-        )}
-        {visibleLineColumns.has('price') && (
-          <th className="h-9 px-3 text-right w-24">Price</th>
-        )}
-        {visibleLineColumns.has('charged') && (
-          <th className="h-9 px-3 text-right w-28">Charged</th>
-        )}
-        {visibleLineColumns.has('rate') && (
-          <th className="h-9 px-3 text-right w-24">Rate</th>
-        )}
-        {visibleLineColumns.has('commission') && (
-          <th className="h-9 px-3 text-right w-28">Commission</th>
-        )}
+        <th className="h-9 px-3 text-left">Item / SKU</th>
+        <th className="h-9 px-3 text-left w-20">Type</th>
+        <th className="h-9 px-3 text-right w-16">Qty</th>
+        <th className="h-9 px-3 text-right w-24">Price</th>
+        <th className="h-9 px-3 text-right w-28">Charged</th>
+        <th className="h-9 px-3 text-right w-24">Rate</th>
+        <th className="h-9 px-3 text-right w-28">Commission</th>
       </tr>
     ),
-    [visibleLineColumns],
+    [],
   );
 
   const renderLineItem = useCallback(
     (_idx: number, line: CommissionReportItemLine) => (
       <>
-        {visibleLineColumns.has('date') && (
-          <td className="p-2.5 font-mono text-muted-foreground whitespace-nowrap">
-            {formatInvoiceDate(line.invoiceDate)}
-          </td>
-        )}
-        {visibleLineColumns.has('invoiceNumber') && (
-          <td className="p-2.5 font-mono font-medium">#{line.invoiceNumber}</td>
-        )}
+        <td className="p-2.5 font-mono text-muted-foreground whitespace-nowrap">
+          {formatInvoiceDate(line.invoiceDate)}
+        </td>
+        <td className="p-2.5 font-mono font-medium">#{line.invoiceNumber}</td>
         <td
           className="p-2.5 font-medium truncate max-w-[250px]"
           title={line.accountName}
@@ -1087,91 +1143,61 @@ const AgentCommissionReportPage: React.FC = () => {
             </span>
           )}
         </td>
-        {visibleLineColumns.has('item') && (
-          <td className="p-2.5 font-medium text-foreground">
-            <span className="whitespace-nowrap"> {line.itemName}</span>
-            {line.netPrice != null && (
-              <Badge variant="outline" className="ml-1 text-[10px] px-1 py-0">
-                net
-              </Badge>
-            )}
-          </td>
-        )}
-        {visibleLineColumns.has('type') && (
-          <td className="p-2.5 text-muted-foreground max-w-2">
-            {line.itemTypeName}
-          </td>
-        )}
-        {visibleLineColumns.has('quantity') && (
-          <td className="p-2.5 text-right font-mono">{line.quantity}</td>
-        )}
-        {visibleLineColumns.has('price') && (
-          <td className="p-2.5 text-right font-mono">
-            Rs. {line.netPrice != null ? line.netPrice : line.price}
-          </td>
-        )}
-        {visibleLineColumns.has('charged') && (
-          <td className="p-2.5 text-right font-mono">
-            Rs. {formatMoney(line.chargedAmount)}
-          </td>
-        )}
-        {visibleLineColumns.has('rate') && (
-          <td className="p-2.5 text-right font-mono text-muted-foreground">
-            {line.rateValue}
-            {line.rateType === 'sku_override' ? ' Rs' : '%'}
-          </td>
-        )}
-        {visibleLineColumns.has('commission') && (
-          <td className="p-2.5 text-right font-mono font-semibold text-primary">
-            Rs. {formatMoney(line.commissionAmount)}
-          </td>
-        )}
+        <td className="p-2.5 font-medium text-foreground">
+          <span className="whitespace-nowrap"> {line.itemName}</span>
+          {line.netPrice != null && (
+            <Badge variant="outline" className="ml-1 text-[10px] px-1 py-0">
+              net
+            </Badge>
+          )}
+        </td>
+        <td className="p-2.5 text-muted-foreground max-w-2">
+          {line.itemTypeName}
+        </td>
+        <td className="p-2.5 text-right font-mono">{line.quantity}</td>
+        <td className="p-2.5 text-right font-mono">
+          Rs. {line.netPrice != null ? line.netPrice : line.price}
+        </td>
+        <td className="p-2.5 text-right font-mono">
+          Rs. {formatMoney(line.chargedAmount)}
+        </td>
+        <td className="p-2.5 text-right font-mono text-muted-foreground">
+          {line.rateValue}
+          {line.rateType === 'sku_override' ? ' Rs' : '%'}
+        </td>
+        <td className="p-2.5 text-right font-mono font-semibold text-primary">
+          Rs. {formatMoney(line.commissionAmount)}
+        </td>
       </>
     ),
-    [visibleLineColumns],
+    [],
   );
 
   const renderLineFooter = useCallback(() => {
     if (!report) return null;
-    const labelSpan =
-      (visibleLineColumns.has('date') ? 1 : 0) +
-      (visibleLineColumns.has('invoiceNumber') ? 1 : 0) +
-      1 +
-      (visibleLineColumns.has('item') ? 1 : 0) +
-      (visibleLineColumns.has('type') ? 1 : 0);
     return (
       <tr className="bg-muted/90 font-semibold text-foreground border-t text-xs">
-        {labelSpan > 0 ? (
-          <td colSpan={labelSpan} className="p-2.5">
-            Total ({filteredLines.length} items)
-          </td>
-        ) : null}
-        {visibleLineColumns.has('quantity') && (
-          <td className="p-2.5 text-right font-mono">
-            {filteredLines.reduce((s, l) => s + l.quantity, 0).toLocaleString()}
-          </td>
-        )}
-        {visibleLineColumns.has('price') && <td />}
-        {visibleLineColumns.has('charged') && (
-          <td className="p-2.5 text-right font-mono">
-            Rs.{' '}
-            {formatMoney(
-              filteredLines.reduce((s, l) => s + l.chargedAmount, 0),
-            )}
-          </td>
-        )}
-        {visibleLineColumns.has('rate') && <td />}
-        {visibleLineColumns.has('commission') && (
-          <td className="p-2.5 text-right font-mono text-primary font-semibold">
-            Rs.{' '}
-            {formatMoney(
-              filteredLines.reduce((s, l) => s + l.commissionAmount, 0),
-            )}
-          </td>
-        )}
+        <td colSpan={5} className="p-2.5">
+          Total ({filteredLines.length} items)
+        </td>
+        <td className="p-2.5 text-right font-mono">
+          {filteredLines.reduce((s, l) => s + l.quantity, 0).toLocaleString()}
+        </td>
+        <td />
+        <td className="p-2.5 text-right font-mono">
+          Rs.{' '}
+          {formatMoney(filteredLines.reduce((s, l) => s + l.chargedAmount, 0))}
+        </td>
+        <td />
+        <td className="p-2.5 text-right font-mono text-primary font-semibold">
+          Rs.{' '}
+          {formatMoney(
+            filteredLines.reduce((s, l) => s + l.commissionAmount, 0),
+          )}
+        </td>
       </tr>
     );
-  }, [report, filteredLines, visibleLineColumns]);
+  }, [report, filteredLines]);
 
   return (
     <ReportLayout
@@ -1277,7 +1303,7 @@ const AgentCommissionReportPage: React.FC = () => {
               </Button>
 
               <ReportColumnsMenu
-                columns={agentCommissionLineColumnSpecs}
+                columns={invoiceColumnSpecs}
                 included={columnVisibility.included}
                 onToggle={columnVisibility.toggle}
                 onToggleAll={columnVisibility.toggleAll}

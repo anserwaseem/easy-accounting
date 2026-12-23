@@ -111,8 +111,16 @@ export const printAgentCommissionIframe = (
   const salesInvoiceDetailRows = salesInvoiceRows
     .map(
       (inv) => `<tr>
-      ${byType ? `<td>${escape(inv.itemTypeName ?? '')}</td>` : ''}
-      ${byType ? `<td class="fit">${escape(inv.discountLabel ?? '')}</td>` : ''}
+      ${
+        byType && isVisible('type')
+          ? `<td>${escape(inv.itemTypeName ?? '')}</td>`
+          : ''
+      }
+      ${
+        byType && isVisible('discount')
+          ? `<td class="fit">${escape(inv.discountLabel ?? '')}</td>`
+          : ''
+      }
       ${
         isVisible('date')
           ? `<td class="fit">${escape(formatDisplayDate(inv.invoiceDate))}</td>`
@@ -139,6 +147,11 @@ export const printAgentCommissionIframe = (
           ? `<td class="num">${escape(formatMoney(inv.totalCharged))}</td>`
           : ''
       }
+      ${
+        isVisible('commission')
+          ? `<td class="num">${escape(formatMoney(inv.totalCommission))}</td>`
+          : ''
+      }
     </tr>`,
     )
     .join('');
@@ -154,61 +167,19 @@ export const printAgentCommissionIframe = (
       .map(
         (line, idx) => `<tr>
         <td class="fit num">${idx + 1}</td>
-        ${
-          isVisible('date')
-            ? `<td class="fit">${escape(
-                formatDisplayDate(line.invoiceDate),
-              )}</td>`
-            : ''
-        }
-        ${
-          isVisible('invoiceNumber')
-            ? `<td class="fit num">${line.invoiceNumber}</td>`
-            : ''
-        }
-        ${
-          isVisible('customerCode')
-            ? `<td class="fit">${escape(line.accountCode ?? '')}</td>`
-            : ''
-        }
-        ${
-          isVisible('customerName')
-            ? `<td>${escape(line.accountName)}</td>`
-            : ''
-        }
-        ${isVisible('item') ? `<td>${escape(line.itemName)}</td>` : ''}
-        ${
-          isVisible('type')
-            ? `<td class="fit">${escape(line.itemTypeName)}</td>`
-            : ''
-        }
-        ${isVisible('quantity') ? `<td class="num">${line.quantity}</td>` : ''}
-        ${
-          isVisible('price')
-            ? `<td class="num">${
-                line.netPrice != null ? `${line.netPrice} (net)` : line.price
-              }</td>`
-            : ''
-        }
-        ${
-          isVisible('charged')
-            ? `<td class="num">${escape(formatMoney(line.chargedAmount))}</td>`
-            : ''
-        }
-        ${
-          isVisible('rate')
-            ? `<td class="fit">${escape(line.rateType)} (${
-                line.rateValue
-              })</td>`
-            : ''
-        }
-        ${
-          isVisible('commission')
-            ? `<td class="num">${escape(
-                formatMoney(line.commissionAmount),
-              )}</td>`
-            : ''
-        }
+        <td class="fit">${escape(formatDisplayDate(line.invoiceDate))}</td>
+        <td class="fit num">${line.invoiceNumber}</td>
+        <td class="fit">${escape(line.accountCode ?? '')}</td>
+        <td>${escape(line.accountName)}</td>
+        <td>${escape(line.itemName)}</td>
+        <td class="fit">${escape(line.itemTypeName)}</td>
+        <td class="num">${line.quantity}</td>
+        <td class="num">${
+          line.netPrice != null ? `${line.netPrice} (net)` : line.price
+        }</td>
+        <td class="num">${escape(formatMoney(line.chargedAmount))}</td>
+        <td class="fit">${escape(line.rateType)} (${line.rateValue})</td>
+        <td class="num">${escape(formatMoney(line.commissionAmount))}</td>
       </tr>`,
       )
       .join('');
@@ -220,19 +191,17 @@ export const printAgentCommissionIframe = (
           <thead>
             <tr>
               <th class="fit">#</th>
-              ${isVisible('date') ? '<th class="fit">Date</th>' : ''}
-              ${isVisible('invoiceNumber') ? '<th class="fit">Inv #</th>' : ''}
-              ${isVisible('customerCode') ? '<th class="fit">Code</th>' : ''}
-              ${isVisible('customerName') ? '<th>Name</th>' : ''}
-              ${isVisible('item') ? '<th>Item / SKU</th>' : ''}
-              ${isVisible('type') ? '<th class="fit">Type</th>' : ''}
-              ${isVisible('quantity') ? '<th class="num">Qty</th>' : ''}
-              ${isVisible('price') ? '<th class="num">Price</th>' : ''}
-              ${isVisible('charged') ? '<th class="num">Charged</th>' : ''}
-              ${isVisible('rate') ? '<th class="fit">Rate</th>' : ''}
-              ${
-                isVisible('commission') ? '<th class="num">Commission</th>' : ''
-              }
+              <th class="fit">Date</th>
+              <th class="fit">Inv #</th>
+              <th class="fit">Code</th>
+              <th>Name</th>
+              <th>Item / SKU</th>
+              <th class="fit">Type</th>
+              <th class="num">Qty</th>
+              <th class="num">Price</th>
+              <th class="num">Charged</th>
+              <th class="fit">Rate</th>
+              <th class="num">Commission</th>
             </tr>
           </thead>
           <tbody>
@@ -353,14 +322,17 @@ export const printAgentCommissionIframe = (
   <table>
     <thead>
       <tr>
-        ${byType ? '<th>Type</th>' : ''}
-        ${byType ? '<th class="fit">Discount</th>' : ''}
+        ${byType && isVisible('type') ? '<th>Type</th>' : ''}
+        ${
+          byType && isVisible('discount') ? '<th class="fit">Discount</th>' : ''
+        }
         ${isVisible('date') ? '<th class="fit">Date</th>' : ''}
         ${isVisible('invoiceNumber') ? '<th class="fit">Sale #</th>' : ''}
         ${isVisible('customerCode') ? '<th class="fit">Code</th>' : ''}
         ${isVisible('customerName') ? '<th>Name</th>' : ''}
         ${isVisible('quantity') ? '<th class="num">Units</th>' : ''}
         ${isVisible('charged') ? '<th class="num">Charged</th>' : ''}
+        ${isVisible('commission') ? '<th class="num">Commission</th>' : ''}
       </tr>
     </thead>
     <tbody>
