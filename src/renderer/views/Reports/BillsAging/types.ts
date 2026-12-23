@@ -2,6 +2,9 @@ export interface BillReceipt {
   receivedDate: string;
   receivedAmount: number;
   balance: number;
+  /** cash ledger receipt vs pending-cheque overlay step */
+  kind?: 'cash' | 'cheque';
+  chequeNumber?: string;
 }
 
 export interface BillItem {
@@ -33,20 +36,36 @@ export interface UnallocatedReceipt {
   receivedAmount: number;
 }
 
+/** pending cheque amount left after FIFO onto open bills */
+export interface UnallocatedCheque {
+  dueDate: string;
+  amount: number;
+  chequeNumber: string;
+}
+
 export interface BillsAgingAccount {
   accountId: number;
   accountName: string;
+  /** optional Urdu print name; empty falls back to accountName */
+  accountNameUrdu?: string | null;
+  city?: string | null;
+  /** optional Urdu print city; empty falls back to city */
+  cityUrdu?: string | null;
   accountCode?: number | string;
   phone1?: string;
   phone2?: string;
   /** agent head the account lives under; shown in the all-parties scope */
   headName?: string;
+  /** optional Urdu head name; empty falls back to headName */
+  headNameUrdu?: string | null;
   /** source accounts represented by a Combined family section */
   memberAccountIds?: number[];
   /** typed account labels shown under a Combined family heading */
   memberTierLabels?: string[];
   bills: BillItem[];
   unallocatedReceipts: UnallocatedReceipt[];
+  /** set when Include cheques FIFO leaves leftover custody */
+  unallocatedCheques?: UnallocatedCheque[];
   totalBillAmount: number;
   totalReceived: number;
   totalOutstanding: number;
@@ -61,12 +80,21 @@ export interface BillsAging {
 
 /** flat row structure for the Excel-like/print table */
 export interface BillsAgingRow {
+  accountId?: number;
   accountCode?: number | string;
   accountName?: string;
+  /** optional Urdu print name; empty falls back to accountName */
+  accountNameUrdu?: string | null;
+  city?: string | null;
+  /** optional Urdu print city; empty falls back to city */
+  cityUrdu?: string | null;
+  /** localized city, or // when the previous row has the same city */
+  cityDisplay?: string;
   phone1?: string;
   phone2?: string;
   /** agent head the account lives under; shown in the all-parties scope */
   headName?: string;
+  headNameUrdu?: string | null;
   billNumber: string;
   billDate: string;
   billPercentage: number | string;

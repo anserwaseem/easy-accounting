@@ -45,6 +45,7 @@ const row = (
   tourPaid: { 8: 0, 9: 10000 },
   tourBalance: { 8: 32737, 9: 22737 },
   untoured: 0,
+  chequesHeld: null,
   billIndex: 1,
   billCount: 1,
   totalBilled: 32737,

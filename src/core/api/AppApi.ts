@@ -347,6 +347,7 @@ export interface AppApi {
     chartId?: number;
     tourId?: number;
   }) => Promise<Cheque[]>;
+  listPendingChequesForAccountIds: (accountIds: number[]) => Promise<Cheque[]>;
   /** @platform electron — web uses the browser Notification API instead */
   showChequeDueNotification?: (count: number) => Promise<void>;
 

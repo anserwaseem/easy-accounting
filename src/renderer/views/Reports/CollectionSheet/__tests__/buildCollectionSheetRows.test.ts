@@ -132,6 +132,7 @@ describe('buildCollectionSheetRows', () => {
     expect(collectionSheetTotals(rows)).toEqual({
       balance: 80,
       collected: 100,
+      chequesHeld: 0,
     });
   });
 
@@ -171,6 +172,7 @@ describe('buildCollectionSheetRows', () => {
     expect(collectionSheetTotals(rows)).toEqual({
       balance: 150,
       collected: 50,
+      chequesHeld: 0,
     });
   });
 
@@ -199,7 +201,37 @@ describe('buildCollectionSheetRows', () => {
     expect(collectionSheetTotals(rows)).toEqual({
       balance: 30,
       collected: 40,
+      chequesHeld: 0,
     });
+  });
+
+  it('sums pending cheque held across family members on the first bill row', () => {
+    const accounts: CollectionSheetSource[] = [
+      { id: 1, name: 'Shop', code: 'S1' },
+      { id: 2, name: 'Shop-T', code: 'S1-T' },
+    ];
+    const rows = buildCollectionSheetRows(
+      accounts,
+      ['T'],
+      {
+        1: owed(100, 0),
+        2: owed(50, 0),
+      },
+      {
+        1: [{ invoiceNumber: 10, date: '2026-01-02', amount: 100 }],
+        2: [{ invoiceNumber: 10, date: '2026-01-02', amount: 50 }],
+      },
+      'en',
+      [],
+      {},
+      {},
+      null,
+      'code',
+      { 1: 40, 2: 25 },
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].chequesHeld).toBe(65);
+    expect(collectionSheetTotals(rows).chequesHeld).toBe(65);
   });
 
   it('shows 0 when the shop collected nothing', () => {

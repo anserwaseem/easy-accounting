@@ -863,6 +863,8 @@ async function main(): Promise<void> {
       chequeService.getUnresolvedCheques(
         filters as Parameters<ChequeService['getUnresolvedCheques']>[0],
       ),
+    listPendingChequesForAccountIds: (accountIds) =>
+      chequeService.listPendingChequesForAccountIds(accountIds as number[]),
 
     // -- Journal ---------------------------------------------------------
     getNextJournalId: () => journalService.getNextJournalId(),

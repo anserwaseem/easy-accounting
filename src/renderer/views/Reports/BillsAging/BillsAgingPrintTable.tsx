@@ -7,14 +7,19 @@ import {
   TableRow,
   TableFooter,
 } from 'renderer/shad/ui/table';
-import {
-  getFormattedCurrencyInt,
-  getFixedNumber,
-  formatDaysDuration,
-} from 'renderer/lib/utils';
+import { getFormattedCurrencyInt, getFixedNumber } from 'renderer/lib/utils';
 import { formatJournalDiscountLabel } from '@/lib/journalDiscountLabel';
-import { formatDisplayDate } from '@/lib/displayDate';
+import { DateCell } from '@/renderer/components/common/DateCell';
 import type { BillsAging, BillsAgingRow } from './types';
+import {
+  agingStatusText,
+  billsAgingLabels,
+  markRepeatedAgingCities,
+  REPEATED_CITY,
+  localizedAgingBillNumber,
+  type BillsAgingLanguage,
+} from './billsAgingLabels';
+import { localizedLabel } from '@/lib/localizedLabel';
 import './PrintStyles.css';
 
 interface BillsAgingPrintTableProps {
@@ -25,11 +30,13 @@ interface BillsAgingPrintTableProps {
   showHeadNames?: boolean;
   /** visible column ids; defaults to every column when omitted */
   visibleColumns?: ReadonlySet<string>;
+  language?: BillsAgingLanguage;
 }
 
 export const buildBillsAgingRows = (
   billsAging: BillsAging,
   hideZeroRows = false,
+  language: BillsAgingLanguage = 'en',
 ): BillsAgingRow[] => {
   const { accounts } = billsAging;
 
@@ -40,14 +47,22 @@ export const buildBillsAgingRows = (
     const visibleBills = hideZeroRows
       ? account.bills.filter((b) => getFixedNumber(b.finalBalance, 0) !== 0)
       : account.bills;
+    const accountFields = {
+      accountId: account.accountId,
+      accountCode: account.accountCode,
+      accountName: account.accountName,
+      accountNameUrdu: account.accountNameUrdu,
+      city: account.city,
+      cityUrdu: account.cityUrdu,
+      headName: account.headName,
+      headNameUrdu: account.headNameUrdu,
+    };
 
     // add bill rows
     visibleBills.forEach((bill) => {
       allRows.push({
-        accountCode: account.accountCode,
-        accountName: account.accountName,
-        headName: account.headName,
-        billNumber: bill.billNumber,
+        ...accountFields,
+        billNumber: localizedAgingBillNumber(bill.billNumber, language),
         billDate: bill.billDate,
         billPercentage: bill.billPercentage,
         tierBreakdown: bill.tierBreakdown,
@@ -62,10 +77,8 @@ export const buildBillsAgingRows = (
     // add unallocated receipts
     account.unallocatedReceipts.forEach((receipt) => {
       allRows.push({
-        accountCode: account.accountCode,
-        accountName: account.accountName,
-        headName: account.headName,
-        billNumber: 'Unallocated Receipt',
+        ...accountFields,
+        billNumber: localizedAgingBillNumber('Unallocated Receipt', language),
         billDate: receipt.receivedDate,
         billPercentage: '-',
         balance: -receipt.receivedAmount,
@@ -74,8 +87,23 @@ export const buildBillsAgingRows = (
         }-unallocated-${receipt.receivedDate}`,
       });
     });
+
+    // leftover pending cheques after FIFO onto bills
+    (account.unallocatedCheques ?? []).forEach((cheque) => {
+      allRows.push({
+        ...accountFields,
+        billNumber: `Unallocated Chq#${cheque.chequeNumber}`,
+        billDate: cheque.dueDate || '-',
+        billPercentage: '-',
+        balance: -cheque.amount,
+        sortKey: `${
+          account.accountCode?.toString()?.trim() || ''
+        }-unallocated-chq-${cheque.chequeNumber}-${cheque.dueDate}`,
+      });
+    });
   });
 
+  markRepeatedAgingCities(allRows, language);
   return allRows;
 };
 
@@ -86,16 +114,20 @@ export const BillsAgingPrintTable: FC<BillsAgingPrintTableProps> = React.memo(
     hideStatus = false,
     showHeadNames = false,
     visibleColumns: visibleColumnsOption,
+    language = 'en',
   }: BillsAgingPrintTableProps) => {
+    const labels = billsAgingLabels(language);
     const allRows = useMemo(
-      () => buildBillsAgingRows(billsAging, hideZeroRows),
-      [billsAging, hideZeroRows],
+      () => buildBillsAgingRows(billsAging, hideZeroRows, language),
+      [billsAging, hideZeroRows, language],
     );
 
     const visibleColumns =
       visibleColumnsOption ??
       new Set([
         'accountCode',
+        'accountName',
+        'city',
         'billNumber',
         'tierBreakdown',
         'billDate',
@@ -120,42 +152,83 @@ export const BillsAgingPrintTable: FC<BillsAgingPrintTableProps> = React.memo(
 
     const labelSpan =
       (vc('accountCode') ? 1 : 0) +
+      (vc('accountName') ? 1 : 0) +
+      (vc('city') ? 1 : 0) +
       (vc('billNumber') ? 1 : 0) +
       (showTierBreakdown ? 1 : 0) +
       (vc('billDate') ? 1 : 0) +
       (vc('billPercentage') ? 1 : 0);
 
     return (
-      <div className="overflow-x-auto">
+      <div
+        className="overflow-x-auto"
+        dir={language === 'ur' ? 'rtl' : 'ltr'}
+        lang={language === 'ur' ? 'ur' : 'en'}
+      >
         <Table
           className="border-collapse bills-aging-print-table print-tfoot-no-repeat"
           style={{ width: 'auto', maxWidth: '100%' }}
         >
           <TableHeader>
             <TableRow>
-              {vc('accountCode') && <TableCell>Account</TableCell>}
-              {vc('billNumber') && <TableCell>Bill #</TableCell>}
-              {showTierBreakdown && <TableCell>Tier Breakdown</TableCell>}
-              {vc('billDate') && <TableCell>Bill Date</TableCell>}
+              {vc('accountCode') && <TableCell>{labels.accountCode}</TableCell>}
+              {vc('accountName') && <TableCell>{labels.accountName}</TableCell>}
+              {vc('city') && <TableCell>{labels.city}</TableCell>}
+              {vc('billNumber') && <TableCell>{labels.billNumber}</TableCell>}
+              {showTierBreakdown && (
+                <TableCell>{labels.tierBreakdown}</TableCell>
+              )}
+              {vc('billDate') && <TableCell>{labels.billDate}</TableCell>}
               {vc('billPercentage') && <TableCell>%</TableCell>}
               {vc('balance') && (
                 <TableCell
                   className="text-right"
                   style={{ padding: '0.5px 4px' }}
                 >
-                  Balance
+                  {labels.balance}
                 </TableCell>
               )}
-              {showDaysStatus && <TableCell>Days Status</TableCell>}
+              {showDaysStatus && <TableCell>{labels.daysStatus}</TableCell>}
             </TableRow>
           </TableHeader>
           <TableBody>
-            {allRows.map((row) => (
-              <TableRow key={`row-${row.sortKey}`}>
+            {allRows.map((row, index) => (
+              <TableRow
+                key={`row-${row.accountId ?? 'account'}-${index}-${
+                  row.sortKey ?? ''
+                }`}
+              >
                 {vc('accountCode') && (
                   <TableCell>
                     {row.accountCode}
-                    {showHeadNames && row.headName ? ` — ${row.headName}` : ''}
+                    {showHeadNames && row.headName
+                      ? ` — ${localizedLabel(
+                          language,
+                          row.headName,
+                          row.headNameUrdu,
+                        )}`
+                      : ''}
+                  </TableCell>
+                )}
+                {vc('accountName') && (
+                  <TableCell>
+                    {localizedLabel(
+                      language,
+                      row.accountName,
+                      row.accountNameUrdu,
+                    )}
+                  </TableCell>
+                )}
+                {vc('city') && (
+                  <TableCell
+                    className={
+                      row.cityDisplay === REPEATED_CITY
+                        ? 'aging-city-repeat'
+                        : undefined
+                    }
+                  >
+                    {row.cityDisplay ??
+                      localizedLabel(language, row.city, row.cityUrdu)}
                   </TableCell>
                 )}
                 {vc('billNumber') && <TableCell>{row.billNumber}</TableCell>}
@@ -165,7 +238,13 @@ export const BillsAgingPrintTable: FC<BillsAgingPrintTableProps> = React.memo(
                   </TableCell>
                 )}
                 {vc('billDate') && (
-                  <TableCell>{formatDisplayDate(row.billDate)}</TableCell>
+                  <TableCell>
+                    {row.billDate === '-' ? (
+                      '-'
+                    ) : (
+                      <DateCell value={row.billDate} language={language} />
+                    )}
+                  </TableCell>
                 )}
                 {vc('billPercentage') && (
                   <TableCell>
@@ -185,17 +264,7 @@ export const BillsAgingPrintTable: FC<BillsAgingPrintTableProps> = React.memo(
                 {showDaysStatus && (
                   <TableCell>
                     {row.daysStatus ? (
-                      <span>
-                        {row.daysStatus.isFullyPaid
-                          ? `Cleared in ${formatDaysDuration(
-                              row.daysStatus.months,
-                              row.daysStatus.remainingDays,
-                            )}`
-                          : `Overdue by ${formatDaysDuration(
-                              row.daysStatus.months,
-                              row.daysStatus.remainingDays,
-                            )}`}
-                      </span>
+                      <span>{agingStatusText(row.daysStatus, language)}</span>
                     ) : (
                       '-'
                     )}
@@ -208,7 +277,7 @@ export const BillsAgingPrintTable: FC<BillsAgingPrintTableProps> = React.memo(
             <TableRow>
               {labelSpan > 0 ? (
                 <TableCell colSpan={labelSpan} className="text-right">
-                  Total Balance:
+                  {labels.totalBalance}:
                 </TableCell>
               ) : null}
               {vc('balance') && (

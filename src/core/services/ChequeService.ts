@@ -1,4 +1,4 @@
-import { trim } from 'lodash';
+import { trim, uniq } from 'lodash';
 import type {
   Cheque,
   ChequeStatus,
@@ -102,6 +102,17 @@ const SQL = {
       actualClearanceDate = NULL,
       clearedJournalId = NULL
     WHERE id = @id`,
+  listPendingForAccountIds: `
+    SELECT DISTINCT c.id, c.chartId, c.tourId, c.chequeNumber, c.bankName,
+      c.branchName, c.amount, c.receivedDate, c.expectedClearanceDate, c.status,
+      c.clearedJournalId, c.actualClearanceDate, c.notes, c.createdAt, c.updatedAt
+    FROM cheques c
+    INNER JOIN cheque_allocations a ON a.chequeId = c.id
+    WHERE c.status = 'pending'
+      AND a.accountId IN (
+        SELECT CAST(j.value AS INTEGER) FROM json_each(@accountIdsJson) AS j
+      )
+    ORDER BY (c.expectedClearanceDate IS NULL), c.expectedClearanceDate ASC, c.id ASC`,
 };
 
 const ensure = async (cond: boolean, msg: string): Promise<void> => {
@@ -594,5 +605,24 @@ export class ChequeService {
       tourId: filters?.tourId,
     });
     return all.filter((c) => c.status !== 'cleared');
+  }
+
+  /** pending cheques that allocate to any of the given accounts (with allocations loaded) */
+  async listPendingChequesForAccountIds(
+    accountIds: number[],
+  ): Promise<Cheque[]> {
+    const unique = uniq(
+      (accountIds ?? []).map((id) => Number(id)).filter((id) => id > 0),
+    );
+    if (unique.length === 0) return [];
+
+    const rows = await this.db.all<ChequeRow>(SQL.listPendingForAccountIds, {
+      accountIdsJson: JSON.stringify(unique),
+    });
+    const out: Cheque[] = [];
+    for (const r of rows) {
+      out.push(await this.loadCheque(r.id, r));
+    }
+    return out;
   }
 }

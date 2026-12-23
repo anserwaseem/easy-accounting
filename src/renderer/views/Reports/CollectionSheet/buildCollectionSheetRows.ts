@@ -7,6 +7,7 @@ import {
   type DisplayDateLocale,
 } from '@/lib/displayDate';
 import { formatJournalDiscountLabel } from '@/lib/journalDiscountLabel';
+import { localizedLabel } from '@/lib/localizedLabel';
 import {
   buildPartyTypingContext,
   splitPartyCode,
@@ -70,6 +71,8 @@ export interface CollectionSheetHeaders {
   /** the grey second line in each tour cell */
   tourBalance: string;
   untoured: string;
+  /** pending cheque allocations tagged to the shop (overlay) */
+  chequesHeld: string;
 }
 
 export interface CollectionSheetRow {
@@ -105,6 +108,8 @@ export interface CollectionSheetRow {
   billCount: number;
   /** Sum of all bill amounts for this shop in this date range (first row only) */
   totalBilled: number | null;
+  /** pending cheque allocation rupees for the family (first row only when overlay on) */
+  chequesHeld: number | null;
 }
 
 /** receipts per account per tour id (LedgerService.getTourCollectionsForAccountIds) */
@@ -131,18 +136,6 @@ interface FamilyMember {
   untoured: number;
   bills: CollectionSheetBill[];
 }
-
-const pickLabel = (
-  language: CollectionSheetLanguage,
-  english: string,
-  urdu: string | null | undefined,
-): string => {
-  if (language === 'ur') {
-    const urduLabel = trim(urdu ?? '');
-    if (urduLabel) return urduLabel;
-  }
-  return trim(english);
-};
 
 /** Dr stays positive. Cr flips to a minus. */
 export const signedSheetBalance = (
@@ -191,6 +184,7 @@ export const collectionSheetHeaders = (
       tours: 'دورہ وار وصولی',
       tourBalance: 'دورے کے اختتام پر بقایا',
       untoured: 'بغیر دورہ وصولی',
+      chequesHeld: 'Pending cheques',
     };
   }
   return {
@@ -209,6 +203,7 @@ export const collectionSheetHeaders = (
     tours: 'Collected per tour',
     tourBalance: 'Balance at tour end',
     untoured: 'Not in a tour',
+    chequesHeld: 'Pending cheques',
   };
 };
 
@@ -232,9 +227,9 @@ const familyMember = (
   const codeLower = code.toLowerCase();
   const { baseCode, suffix } = splitPartyCode(code);
   const suffixLower = suffix.toLowerCase();
-  const shop = pickLabel(language, account.name, account.nameUrdu);
-  const addr = pickLabel(language, account.address ?? '', account.addressUrdu);
-  const city = pickLabel(language, account.city ?? '', account.cityUrdu);
+  const shop = localizedLabel(language, account.name, account.nameUrdu);
+  const addr = localizedLabel(language, account.address, account.addressUrdu);
+  const city = localizedLabel(language, account.city, account.cityUrdu);
   let address = addr || city || '';
   if (addr && city) {
     address = language === 'ur' ? `${addr}، ${city}` : `${addr}, ${city}`;
@@ -320,7 +315,7 @@ const baseDisplay = (
   const { baseName } = splitPartyName(tier.account.name ?? '');
   const { baseCode } = splitPartyCode(trim(String(tier.account.code ?? '')));
   return {
-    shop: pickLabel(language, baseName, undefined),
+    shop: localizedLabel(language, baseName),
     city: tier.city,
     address: tier.address,
     code: baseCode || trim(String(tier.account.code ?? '')),
@@ -525,6 +520,8 @@ export const buildCollectionSheetRows = (
   /** null hides the "not in a tour" column (the agent has no tours) */
   untouredByAccountId: Record<number, number> | null = null,
   sortBy: CollectionSheetSortBy = 'code',
+  /** pending allocation rupees by account; omit / empty disables the overlay column values */
+  chequesHeldByAccountId: Record<number, number> | null = null,
 ): CollectionSheetRow[] => {
   const ctx = buildPartyTypingContext(accounts, itemTypeNames);
   const members = accounts.map((account) => {
@@ -569,6 +566,14 @@ export const buildCollectionSheetRows = (
         (sum, member) => sum + member.collected,
         0,
       );
+      const chequesHeld =
+        chequesHeldByAccountId == null
+          ? null
+          : family.reduce(
+              (sum, member) =>
+                sum + (chequesHeldByAccountId[member.account.id] ?? 0),
+              0,
+            );
       const tourPaid = familyTourPaid(family, tourIds);
       const tourBalance = familyTourBalance(family, tourIds);
       const candidateBills = mergedBills(family);
@@ -589,6 +594,7 @@ export const buildCollectionSheetRows = (
         tourPaid,
         tourBalance,
         untoured: sumBy(family, 'untoured'),
+        chequesHeld,
         bills,
         totalBilled,
         outstanding,
@@ -673,6 +679,10 @@ export const buildCollectionSheetRows = (
         tourBalance: index === 0 ? shop.tourBalance : laterRowTourBalance,
         untoured:
           index === 0 && untouredByAccountId != null ? shop.untoured : null,
+        chequesHeld:
+          index === 0 && chequesHeldByAccountId != null
+            ? shop.chequesHeld
+            : null,
         billIndex: index + 1,
         billCount: shop.bills.length,
         totalBilled: index === 0 ? shop.totalBilled : null,
@@ -684,14 +694,16 @@ export const buildCollectionSheetRows = (
 
 export const collectionSheetTotals = (
   rows: CollectionSheetRow[],
-): { balance: number; collected: number } => {
+): { balance: number; collected: number; chequesHeld: number } => {
   let balance = 0;
   let collected = 0;
+  let chequesHeld = 0;
   for (const row of rows) {
     if (row.balance != null) balance += row.balance;
     if (row.collected != null) collected += row.collected;
+    if (row.chequesHeld != null) chequesHeld += row.chequesHeld;
   }
-  return { balance, collected };
+  return { balance, collected, chequesHeld };
 };
 
 export const formatSheetAmount = (value: number | null): string => {

@@ -66,6 +66,43 @@ describe('combineFamilyAging', () => {
     ]);
   });
 
+  it('keeps the base account Urdu name on the combined family', () => {
+    const combined = combineFamilyAging(
+      [
+        account({
+          accountId: 1,
+          accountName: 'Customer',
+          accountNameUrdu: 'گاہک',
+          accountCode: 'CUSTOMER',
+          bills: [bill({ billNumber: '1', billAmount: 100 })],
+        }),
+        account({
+          accountId: 2,
+          accountName: 'Customer - Type T',
+          accountCode: 'CUSTOMER-T',
+          bills: [bill({ billNumber: '2', billAmount: 50 })],
+        }),
+      ],
+      ['T'],
+      new Date('2026-06-01T00:00:00.000Z'),
+      [
+        {
+          id: 1,
+          name: 'Customer',
+          nameUrdu: 'گاہک',
+          city: 'Lahore',
+          cityUrdu: 'لاہور',
+          code: 'CUSTOMER',
+        },
+        { id: 2, name: 'Customer - Type T', code: 'CUSTOMER-T' },
+      ],
+    );
+
+    expect(combined[0].accountNameUrdu).toBe('گاہک');
+    expect(combined[0].city).toBe('Lahore');
+    expect(combined[0].cityUrdu).toBe('لاہور');
+  });
+
   it('does not count a typed account twice when base codes are duplicated', () => {
     const accounts = [
       account({
@@ -104,7 +141,9 @@ describe('combineFamilyAging', () => {
 
     expect(combinedTotal).toBe(singleTotal);
     expect(
-      combined.flatMap((item) => item.memberAccountIds ?? []).filter((id) => id === 3),
+      combined
+        .flatMap((item) => item.memberAccountIds ?? [])
+        .filter((id) => id === 3),
     ).toHaveLength(1);
   });
 

@@ -108,6 +108,7 @@ export const CollectionSheetTable: React.FC<CollectionSheetTableProps> = ({
     'billNumber',
     'billDate',
     'balance',
+    'chequesHeld',
     ...allTours.map((tour) => `tour_${tour.id}`),
     ...(showUntoured ? ['untoured'] : []),
     'collection',
@@ -116,6 +117,7 @@ export const CollectionSheetTable: React.FC<CollectionSheetTableProps> = ({
   ]);
   const vc = visibleColumns ?? defaultVisible;
   const isVisible = (id: string) => vc.has(id);
+  const showChequesHeld = isVisible('chequesHeld');
   const visibleTours = allTours.filter((tour) => isVisible(`tour_${tour.id}`));
   const tours = visibleTours;
   const hasTours = visibleTours.length > 0;
@@ -222,6 +224,19 @@ export const CollectionSheetTable: React.FC<CollectionSheetTableProps> = ({
                         urdu
                           ? 'اس بل کی واجب الادا رقم (پہلے واجب الادا بل پہلے ادا ہوتے ہیں)۔ ادا شدہ پرانے بل خارج ہیں۔'
                           : 'Active unpaid balance on this bill (settled FIFO against customer balance). Fully paid older bills are omitted.'
+                      }
+                    />
+                  </th>
+                ) : null}
+                {showChequesHeld ? (
+                  <th rowSpan={span} className={cn(headCell, 'text-end')}>
+                    <HeaderWithTooltip
+                      label={headers.chequesHeld}
+                      align="end"
+                      tooltip={
+                        urdu
+                          ? 'زیر التوا چیک جو اس دکاندار سے منسلک ہیں — لیجر بقایا تبدیل نہیں ہوتا۔'
+                          : 'Pending cheques tagged to this shop — does not change ledger due amount.'
                       }
                     />
                   </th>
@@ -412,6 +427,11 @@ export const CollectionSheetTable: React.FC<CollectionSheetTableProps> = ({
                       <Amount amount={row.balance} />
                     </td>
                   ) : null}
+                  {showChequesHeld ? (
+                    <td className={cn(bodyCell, 'text-end')}>
+                      <Amount amount={row.chequesHeld} />
+                    </td>
+                  ) : null}
                   {tours.map((tour) => {
                     const paid = row.tourPaid[tour.id];
                     const balance = row.tourBalance[tour.id];
@@ -517,6 +537,11 @@ export const CollectionSheetTable: React.FC<CollectionSheetTableProps> = ({
                 {isVisible('balance') ? (
                   <td className={cn(bodyCell, 'text-end bg-inherit')}>
                     <Amount amount={totals.balance} />
+                  </td>
+                ) : null}
+                {showChequesHeld ? (
+                  <td className={cn(bodyCell, 'text-end bg-inherit')}>
+                    <Amount amount={totals.chequesHeld} />
                   </td>
                 ) : null}
                 {tours.map((tour) => (

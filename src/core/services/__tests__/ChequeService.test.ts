@@ -5,6 +5,7 @@ import { LedgerService } from '../LedgerService';
 import type { SessionContext } from '../../ports';
 import { BetterSqliteDriver } from '../../../main/adapters/BetterSqliteDriver';
 import { bootstrapDatabase } from '../../db/bootstrap';
+import { pendingHeldFromCheques } from '../../../lib/pendingChequeHeld';
 
 jest.mock('electron-log', () => ({
   error: jest.fn(),
@@ -412,5 +413,146 @@ describe('ChequeService', () => {
     expect(reopened.status).toBe('pending');
     expect(reopened.bounces).toHaveLength(1);
     expect(reopened.bounces?.[0].notes).toBe('nsf');
+  });
+
+  it('aggregates pending held by account and ignores cleared/unallocated', async () => {
+    const shopB = Number(
+      fx.db
+        .prepare(`INSERT INTO account (chartId, name, code) VALUES (?, ?, ?)`)
+        .run(fx.agentHeadId, 'Shop-T', 'Shop-T').lastInsertRowid,
+    );
+
+    await fx.cheque.recordReceivedCheque({
+      chartId: fx.agentHeadId,
+      chequeNumber: 'HELD-1',
+      amount: 100,
+      receivedDate: '2026-01-01',
+      allocations: [{ accountId: fx.shopId, amount: 60 }],
+    });
+    await fx.cheque.recordReceivedCheque({
+      chartId: fx.agentHeadId,
+      chequeNumber: 'HELD-2',
+      amount: 50,
+      receivedDate: '2026-01-01',
+      allocations: [{ accountId: shopB, amount: 50 }],
+    });
+    await fx.cheque.recordReceivedCheque({
+      chartId: fx.agentHeadId,
+      chequeNumber: 'HELD-0',
+      amount: 80,
+      receivedDate: '2026-01-01',
+      allocations: [{ accountId: fx.shopId }],
+    });
+    const clearedId = await fx.cheque.recordReceivedCheque({
+      chartId: fx.agentHeadId,
+      chequeNumber: 'HELD-CLR',
+      amount: 20,
+      receivedDate: '2026-01-01',
+      allocations: [{ accountId: fx.shopId, amount: 20 }],
+    });
+    await fx.cheque.clearCheque({
+      chequeId: clearedId,
+      actualClearanceDate: '2026-01-10',
+    });
+    await fx.cheque.recordReceivedCheque({
+      chartId: fx.agentHeadId,
+      chequeNumber: 'HELD-NONE',
+      amount: 15,
+      receivedDate: '2026-01-01',
+    });
+
+    const listed = await fx.cheque.listPendingChequesForAccountIds([
+      fx.shopId,
+      shopB,
+      99999,
+    ]);
+    const held = pendingHeldFromCheques(listed, [fx.shopId, shopB, 99999]);
+    const byId = new Map(held.map((h) => [h.accountId, h]));
+    // HELD-0 has a single tag with no amount → full 80 imputed
+    expect(byId.get(fx.shopId)).toEqual({
+      accountId: fx.shopId,
+      heldAmount: 140,
+      unspecifiedCount: 0,
+    });
+    expect(byId.get(shopB)).toEqual({
+      accountId: shopB,
+      heldAmount: 50,
+      unspecifiedCount: 0,
+    });
+    expect(byId.has(99999)).toBe(false);
+
+    const listedForShop = await fx.cheque.listPendingChequesForAccountIds([
+      fx.shopId,
+    ]);
+    expect(listedForShop.map((c) => c.chequeNumber).sort()).toEqual([
+      'HELD-0',
+      'HELD-1',
+    ]);
+  });
+
+  it('shares full cheque amount across multiple unspecified tags', async () => {
+    const shopB = Number(
+      fx.db
+        .prepare(`INSERT INTO account (chartId, name, code) VALUES (?, ?, ?)`)
+        .run(fx.agentHeadId, 'Shop-B', 'Shop-B').lastInsertRowid,
+    );
+
+    await fx.cheque.recordReceivedCheque({
+      chartId: fx.agentHeadId,
+      chequeNumber: 'HELD-SPLIT',
+      amount: 90,
+      receivedDate: '2026-01-01',
+      allocations: [{ accountId: fx.shopId }, { accountId: shopB }],
+    });
+
+    const listed = await fx.cheque.listPendingChequesForAccountIds([
+      fx.shopId,
+      shopB,
+    ]);
+    const held = pendingHeldFromCheques(listed, [fx.shopId, shopB]);
+    const byId = new Map(held.map((h) => [h.accountId, h]));
+    expect(byId.get(fx.shopId)).toEqual({
+      accountId: fx.shopId,
+      heldAmount: 45,
+      unspecifiedCount: 0,
+    });
+    expect(byId.get(shopB)).toEqual({
+      accountId: shopB,
+      heldAmount: 45,
+      unspecifiedCount: 0,
+    });
+  });
+
+  it('keeps zero tags TBD when the cheque already has a positive split', async () => {
+    const shopB = Number(
+      fx.db
+        .prepare(`INSERT INTO account (chartId, name, code) VALUES (?, ?, ?)`)
+        .run(fx.agentHeadId, 'Shop-C', 'Shop-C').lastInsertRowid,
+    );
+
+    await fx.cheque.recordReceivedCheque({
+      chartId: fx.agentHeadId,
+      chequeNumber: 'HELD-PARTIAL',
+      amount: 100,
+      receivedDate: '2026-01-01',
+      allocations: [{ accountId: fx.shopId, amount: 70 }, { accountId: shopB }],
+    });
+
+    const listed = await fx.cheque.listPendingChequesForAccountIds([
+      fx.shopId,
+      shopB,
+    ]);
+    const held = pendingHeldFromCheques(listed, [fx.shopId, shopB]);
+    const byId = new Map(held.map((h) => [h.accountId, h]));
+    expect(byId.get(fx.shopId)).toEqual({
+      accountId: fx.shopId,
+      heldAmount: 70,
+      unspecifiedCount: 0,
+    });
+    expect(byId.get(shopB)).toEqual({
+      accountId: shopB,
+      heldAmount: 0,
+      unspecifiedCount: 1,
+    });
   });
 });

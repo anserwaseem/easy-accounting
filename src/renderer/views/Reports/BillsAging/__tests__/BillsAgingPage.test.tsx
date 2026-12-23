@@ -131,7 +131,7 @@ describe('BillsAgingPage customer-first filters', () => {
     ).toBeInTheDocument();
     expect(window.electron.store.set).toHaveBeenCalledWith(
       'reports.billsAging.filters',
-      { familyMode: true },
+      { familyMode: true, language: 'en' },
     );
   });
 
@@ -170,20 +170,36 @@ describe('BillsAgingPage customer-first filters', () => {
           },
         ],
       },
-      false,
-      false,
-      ALL_PARTIES_HEAD,
-      new Date('2026-01-01T00:00:00.000Z'),
-      new Date('2026-06-01T00:00:00.000Z'),
-      new Set(['accountCode', 'billNumber', 'tierBreakdown', 'balance']),
-      true,
+      {
+        hideZero: false,
+        hideStatus: false,
+        selectedHead: ALL_PARTIES_HEAD,
+        startDate: new Date('2026-01-01T00:00:00.000Z'),
+        selectedDate: new Date('2026-06-01T00:00:00.000Z'),
+        visibleColumns: new Set([
+          'accountCode',
+          'billNumber',
+          'billDate',
+          'tierBreakdown',
+          'balance',
+        ]),
+        familyMode: true,
+      },
     );
 
     expect(payload.title).toBe('Combined Bills Aging');
     expect(payload.rows[0].tierBreakdown).toBe('20% — 100\nT · 28% — 200');
+    expect(payload.rows[0].accountName).toBe('Customer');
     expect(payload.columns.map((column) => column.key)).toContain(
       'tierBreakdown',
     );
+    expect(payload.columns.map((column) => column.key)).not.toContain(
+      'accountName',
+    );
+    expect(payload.columns.map((column) => column.key)).not.toContain('city');
+    expect(
+      payload.columns.find((column) => column.key === 'billDate')?.readingOrder,
+    ).toBeUndefined();
   });
 
   it('renders the customer selector before the head selector', async () => {
@@ -351,5 +367,116 @@ describe('BillsAgingPage customer-first filters', () => {
     expect(options).toContain('Overdue: Oldest First');
     expect(options).toContain('Discount: Highest First');
     expect(options).toContain('Name (A–Z)');
+    expect(options).toContain('City (A–Z)');
+  });
+
+  it('switches the report body to Urdu and keeps cheque overlay labels English', async () => {
+    render(<BillsAgingPage />);
+    await screen.findByText('Bills Aging');
+
+    await act(async () => {
+      screen.getByRole('button', { name: 'اردو' }).click();
+    });
+
+    expect(
+      await screen.findByRole('heading', { name: 'Bills Aging' }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText('Total outstanding')).toBeInTheDocument();
+    expect(screen.queryByText('بلوں کی عمر')).not.toBeInTheDocument();
+    expect(screen.queryByText('کل واجب الادا')).not.toBeInTheDocument();
+    expect(window.electron.store.set).toHaveBeenCalledWith(
+      'reports.billsAging.filters',
+      { familyMode: false, language: 'ur' },
+    );
+  });
+
+  it('exports Urdu titles and status text', () => {
+    const payload = buildBillsAgingExportPayload(
+      {
+        headName: 'All parties',
+        asOfDate: '2026-06-01',
+        accounts: [
+          {
+            accountId: 1,
+            accountName: 'Customer',
+            accountNameUrdu: 'گاہک',
+            city: 'Lahore',
+            cityUrdu: 'لاہور',
+            accountCode: 'CUSTOMER',
+            bills: [
+              {
+                billNumber: 'Opening Balance',
+                billPercentage: '-',
+                billDate: '2026-01-01',
+                billAmount: 300,
+                receipts: [],
+                finalBalance: 300,
+                daysStatus: {
+                  isFullyPaid: false,
+                  days: 151,
+                  months: 5,
+                  remainingDays: 0,
+                },
+              },
+              {
+                billNumber: '12',
+                billPercentage: '-',
+                billDate: '2026-02-01',
+                billAmount: 100,
+                receipts: [],
+                finalBalance: 100,
+                daysStatus: {
+                  isFullyPaid: false,
+                  days: 120,
+                  months: 4,
+                  remainingDays: 0,
+                },
+              },
+            ],
+            unallocatedReceipts: [],
+            totalBillAmount: 400,
+            totalReceived: 0,
+            totalOutstanding: 400,
+            totalUnallocated: 0,
+          },
+        ],
+      },
+      {
+        hideZero: false,
+        hideStatus: false,
+        selectedHead: ALL_PARTIES_HEAD,
+        startDate: new Date('2026-01-01T00:00:00.000Z'),
+        selectedDate: new Date('2026-06-01T00:00:00.000Z'),
+        language: 'ur',
+      },
+    );
+
+    expect(payload.title).toBe('Bills Aging');
+    expect(
+      payload.columns.find((column) => column.key === 'accountCode')?.header,
+    ).toBe('اکاؤنٹ کوڈ');
+    expect(payload.rows[0].billNumber).toBe('ابتدائی بقایا');
+    expect(payload.rows[0].accountName).toBe('گاہک');
+    expect(payload.rows[0].city).toBe('لاہور');
+    expect(payload.rows[1].city).toBe('//');
+    expect(
+      payload.columns.find((column) => column.key === 'city')?.header,
+    ).toBe('شہر');
+    expect(payload.rows[0].billDate).toBe('1 جنوری 2026');
+    expect(payload.rows[0].daysStatus).toBe('5 مہینے سے زائد');
+    expect(payload.columns.map((column) => column.header)).toContain('بل نمبر');
+    expect(payload.columns.map((column) => column.key)).toContain(
+      'accountName',
+    );
+    expect(
+      payload.columns.find((column) => column.key === 'accountName')?.header,
+    ).toBe('اکاؤنٹ نام');
+    expect(
+      payload.columns.find((column) => column.key === 'billDate')?.readingOrder,
+    ).toBe('rtl');
+    expect(
+      payload.columns.find((column) => column.key === 'daysStatus')
+        ?.readingOrder,
+    ).toBe('rtl');
   });
 });

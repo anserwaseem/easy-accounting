@@ -1,7 +1,11 @@
 import React, { type FC, useMemo, useCallback, useState } from 'react';
 import { format } from 'date-fns';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import type { InvoiceItemView, InvoiceView } from '@/types';
+import type {
+  InvoiceItemView,
+  InvoiceView,
+  PendingChequeHeldByAccount,
+} from '@/types';
 import { formatJournalDiscountLabel } from '@/lib/journalDiscountLabel';
 import {
   chargedUnitPrice,
@@ -16,15 +20,21 @@ import {
   TableHeader,
   TableRow,
 } from 'renderer/shad/ui/table';
+import { getFormattedCurrencyInt, getFixedNumber } from 'renderer/lib/utils';
 import {
-  getFormattedCurrencyInt,
-  getFixedNumber,
-  formatDaysDuration,
-} from 'renderer/lib/utils';
-import { formatDisplayDate } from '@/lib/displayDate';
+  formatLocalizedDisplayDayMonth,
+  getLocalizedDisplayDateParts,
+} from '@/lib/displayDate';
 import { DateCell } from '@/renderer/components/common/DateCell';
 import { useIsMobile } from '@/renderer/hooks/useIsMobile';
-import type { BillsAging, BillsAgingAccount } from './types';
+import type { BillReceipt, BillsAging, BillsAgingAccount } from './types';
+import {
+  agingStatusText,
+  billsAgingLabels,
+  localizedAgingBillNumber,
+  type BillsAgingLanguage,
+} from './billsAgingLabels';
+import { localizedLabel } from '@/lib/localizedLabel';
 
 interface BillsAgingTablesProps {
   billsAging: BillsAging;
@@ -32,7 +42,63 @@ interface BillsAgingTablesProps {
   hideStatus?: boolean;
   /** all-parties scope: tag each account section with its agent head */
   showHeadNames?: boolean;
+  /** pending cheque custody overlay (does not change outstanding) */
+  includeCheques?: boolean;
+  heldForAccount?: (account: BillsAgingAccount) => PendingChequeHeldByAccount;
+  language?: BillsAgingLanguage;
 }
+
+const receiptDateLabel = (
+  receipt: BillReceipt,
+  language: BillsAgingLanguage,
+): string => {
+  if (!receipt.receivedDate) return receipt.kind === 'cheque' ? 'No due' : '';
+  if (language === 'ur') {
+    return formatLocalizedDisplayDayMonth(receipt.receivedDate, 'ur');
+  }
+  try {
+    return format(new Date(receipt.receivedDate), 'MMM dd');
+  } catch {
+    return receipt.receivedDate;
+  }
+};
+
+/** compact receipt date; urdu isolates the day so rtl does not flip it */
+const ReceiptDateText: FC<{
+  receipt: BillReceipt;
+  language: BillsAgingLanguage;
+}> = ({ receipt, language }) => {
+  if (language !== 'ur' || !receipt.receivedDate) {
+    return <>{receiptDateLabel(receipt, language)}</>;
+  }
+  const parts = getLocalizedDisplayDateParts(receipt.receivedDate, 'ur');
+  if (!parts) return <>{receiptDateLabel(receipt, language)}</>;
+  return (
+    <>
+      <span dir="ltr">{parts.day}</span> {parts.month}
+    </>
+  );
+};
+
+/** cash receipt or pending-cheque FIFO step under Received */
+const ReceiptAmountCell: FC<{
+  receipt: BillReceipt;
+  language: BillsAgingLanguage;
+}> = ({ receipt, language }) => (
+  <>
+    <div className="whitespace-nowrap text-xs text-muted-foreground">
+      <ReceiptDateText receipt={receipt} language={language} />
+      {receipt.kind === 'cheque' ? (
+        <span className="ml-1">Chq#{receipt.chequeNumber?.trim() || '—'}</span>
+      ) : null}
+    </div>
+    <div>
+      {getFormattedCurrencyInt(receipt.receivedAmount, {
+        withoutCurrency: true,
+      })}
+    </div>
+  </>
+);
 
 const chargeHitsAccount = (
   invoice: InvoiceView,
@@ -81,9 +147,13 @@ const BillLinePanel: FC<{
   invoice: InvoiceView | null;
   accountId: number;
   memberAccountIds?: number[];
-}> = ({ invoice, accountId, memberAccountIds }) => {
+  language: BillsAgingLanguage;
+}> = ({ invoice, accountId, memberAccountIds, language }) => {
+  const labels = billsAgingLabels(language);
   if (!invoice) {
-    return <p className="text-sm text-muted-foreground">Loading lines…</p>;
+    return (
+      <p className="text-sm text-muted-foreground">{labels.loadingLines}</p>
+    );
   }
   const accountIds = memberAccountIds ?? [accountId];
   const lines = invoice.invoiceItems.filter((item) => {
@@ -103,12 +173,12 @@ const BillLinePanel: FC<{
   return (
     <table className="w-full max-w-xl text-sm">
       <thead>
-        <tr className="text-left text-muted-foreground">
-          <th className="py-1 pr-3 font-medium">Item</th>
-          <th className="py-1 pr-3 font-medium text-right">Qty</th>
-          <th className="py-1 pr-3 font-medium text-right">Price</th>
-          <th className="py-1 pr-3 font-medium text-right">Disc</th>
-          <th className="py-1 font-medium text-right">Amount</th>
+        <tr className="text-start text-muted-foreground">
+          <th className="py-1 pr-3 font-medium">{labels.item}</th>
+          <th className="py-1 pr-3 font-medium text-right">{labels.qty}</th>
+          <th className="py-1 pr-3 font-medium text-right">{labels.price}</th>
+          <th className="py-1 pr-3 font-medium text-right">{labels.disc}</th>
+          <th className="py-1 font-medium text-right">{labels.amount}</th>
         </tr>
       </thead>
       <tbody>
@@ -120,7 +190,7 @@ const BillLinePanel: FC<{
         ))}
         <tr className="border-t font-medium">
           <td className="py-1 pr-3" colSpan={4}>
-            Subtotal
+            {labels.subtotal}
           </td>
           <td className="py-1 text-right tabular-nums">
             {lines
@@ -134,7 +204,7 @@ const BillLinePanel: FC<{
         {showExtra && toNumberSafe(invoice.extraDiscount) > 0 ? (
           <tr>
             <td className="py-1 pr-3" colSpan={4}>
-              Extra discount
+              {labels.extraDiscount}
             </td>
             <td className="py-1 text-right tabular-nums">
               −{toNumberSafe(invoice.extraDiscount).toFixed(2)}
@@ -144,7 +214,7 @@ const BillLinePanel: FC<{
         {showShipping && toNumberSafe(invoice.shippingCharges) > 0 ? (
           <tr>
             <td className="py-1 pr-3" colSpan={4}>
-              Shipping
+              {labels.shipping}
             </td>
             <td className="py-1 text-right tabular-nums">
               {toNumberSafe(invoice.shippingCharges).toFixed(2)}
@@ -161,6 +231,9 @@ interface AccountCardProps {
   hideZeroRows?: boolean;
   hideStatus?: boolean;
   showHeadNames?: boolean;
+  includeCheques?: boolean;
+  heldForAccount?: (account: BillsAgingAccount) => PendingChequeHeldByAccount;
+  language?: BillsAgingLanguage;
 }
 
 const AccountCard: FC<AccountCardProps> = React.memo(
@@ -169,8 +242,12 @@ const AccountCard: FC<AccountCardProps> = React.memo(
     hideZeroRows = false,
     hideStatus = false,
     showHeadNames = false,
+    includeCheques = false,
+    heldForAccount,
+    language = 'en',
   }: AccountCardProps) => {
     const isMobile = useIsMobile();
+    const labels = billsAgingLabels(language);
     const visibleBills = useMemo(() => {
       return hideZeroRows
         ? account.bills.filter((b) => getFixedNumber(b.finalBalance, 0) !== 0)
@@ -222,22 +299,40 @@ const AccountCard: FC<AccountCardProps> = React.memo(
     const outstanding =
       account.totalOutstanding - (account.totalUnallocated || 0);
     const isPositive = getFixedNumber(outstanding, 0) > 0;
+    const chequeHeld = includeCheques ? heldForAccount?.(account) : undefined;
+    const heldAmount = chequeHeld?.heldAmount ?? 0;
+    const netAfterCheques = outstanding - heldAmount;
 
     return (
-      <div className="border rounded-lg p-4 max-w-full overflow-hidden bg-card shadow-xs">
+      <div
+        className="border rounded-lg p-4 max-w-full overflow-hidden bg-card shadow-xs"
+        dir={language === 'ur' ? 'rtl' : 'ltr'}
+        lang={language === 'ur' ? 'ur' : 'en'}
+      >
         <div className="mb-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h3 className="text-lg font-semibold">
-              {account.accountCode} ({account.accountName})
+              {account.accountCode} (
+              {localizedLabel(
+                language,
+                account.accountName,
+                account.accountNameUrdu,
+              )}
+              )
               {showHeadNames && account.headName && (
                 <span className="ml-2 text-sm font-normal text-muted-foreground">
-                  — {account.headName}
+                  —{' '}
+                  {localizedLabel(
+                    language,
+                    account.headName,
+                    account.headNameUrdu,
+                  )}
                 </span>
               )}
             </h3>
             {account.memberTierLabels?.length ? (
               <p className="mt-1 text-xs text-muted-foreground">
-                Tiers: {account.memberTierLabels.join(', ')}
+                {labels.tiers}: {account.memberTierLabels.join(', ')}
               </p>
             ) : null}
             {(account.phone1 || account.phone2) && (
@@ -250,15 +345,15 @@ const AccountCard: FC<AccountCardProps> = React.memo(
             )}
           </div>
           <div className="text-sm text-muted-foreground mt-1">
-            Total Bills:{' '}
+            {labels.totalBills}:{' '}
             {getFormattedCurrencyInt(account.totalBillAmount, {
               withoutCurrency: true,
             })}{' '}
-            | Received:{' '}
+            | {billsAgingLabels('en').received}:{' '}
             {getFormattedCurrencyInt(account.totalReceived, {
               withoutCurrency: true,
             })}{' '}
-            | Outstanding:{' '}
+            | {labels.outstanding}:{' '}
             <span
               className={`font-medium ${
                 isPositive ? 'text-red-600' : 'text-green-600'
@@ -268,6 +363,29 @@ const AccountCard: FC<AccountCardProps> = React.memo(
                 withoutCurrency: true,
               })}
             </span>
+            {includeCheques ? (
+              <>
+                {' '}
+                | Cheques held:{' '}
+                <span className="font-medium tabular-nums text-foreground">
+                  {getFormattedCurrencyInt(heldAmount, {
+                    withoutCurrency: true,
+                  })}
+                </span>
+                {(chequeHeld?.unspecifiedCount ?? 0) > 0 ? (
+                  <span className="text-xs">
+                    {' '}
+                    ({chequeHeld!.unspecifiedCount} TBD)
+                  </span>
+                ) : null}{' '}
+                | Net after cheques:{' '}
+                <span className="font-medium tabular-nums text-foreground">
+                  {getFormattedCurrencyInt(netAfterCheques, {
+                    withoutCurrency: true,
+                  })}
+                </span>
+              </>
+            ) : null}
           </div>
         </div>
 
@@ -290,7 +408,11 @@ const AccountCard: FC<AccountCardProps> = React.memo(
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <p className="text-[15px] font-medium">
-                            Bill {bill.billNumber}
+                            {labels.bill}{' '}
+                            {localizedAgingBillNumber(
+                              bill.billNumber,
+                              language,
+                            )}
                             {bill.invoiceId != null ? (
                               <button
                                 type="button"
@@ -298,8 +420,8 @@ const AccountCard: FC<AccountCardProps> = React.memo(
                                 aria-expanded={linesOpen}
                                 aria-label={
                                   linesOpen
-                                    ? 'Hide bill lines'
-                                    : 'Show bill lines'
+                                    ? labels.hideBillLines
+                                    : labels.showBillLines
                                 }
                                 onClick={() => {
                                   if (bill.invoiceId != null) {
@@ -317,7 +439,10 @@ const AccountCard: FC<AccountCardProps> = React.memo(
                           </p>
                           <p className="text-xs text-muted-foreground">
                             {formatJournalDiscountLabel(bill.billPercentage)} ·{' '}
-                            {formatDisplayDate(bill.billDate)}
+                            <DateCell
+                              value={bill.billDate}
+                              language={language}
+                            />
                           </p>
                           {bill.tierBreakdown ? (
                             <p className="mt-1 whitespace-pre-line text-xs text-muted-foreground">
@@ -341,24 +466,14 @@ const AccountCard: FC<AccountCardProps> = React.memo(
                               className="flex items-baseline justify-between gap-3"
                             >
                               <dt className="shrink-0 text-xs text-muted-foreground">
-                                Received {i + 1}
+                                {labels.received} {i + 1}
                               </dt>
                               <dd className="text-right text-sm tabular-nums">
                                 {receipt ? (
-                                  <>
-                                    <div className="text-xs text-muted-foreground">
-                                      {format(
-                                        new Date(receipt.receivedDate),
-                                        'MMM dd',
-                                      )}
-                                    </div>
-                                    <div>
-                                      {getFormattedCurrencyInt(
-                                        receipt.receivedAmount,
-                                        { withoutCurrency: true },
-                                      )}
-                                    </div>
-                                  </>
+                                  <ReceiptAmountCell
+                                    receipt={receipt}
+                                    language={language}
+                                  />
                                 ) : (
                                   '-'
                                 )}
@@ -369,7 +484,7 @@ const AccountCard: FC<AccountCardProps> = React.memo(
                         {!hideStatus ? (
                           <div className="flex items-baseline justify-between gap-3">
                             <dt className="shrink-0 text-xs text-muted-foreground">
-                              Status
+                              {labels.status}
                             </dt>
                             <dd
                               className={`text-right text-sm font-medium whitespace-pre-line leading-tight ${
@@ -378,15 +493,7 @@ const AccountCard: FC<AccountCardProps> = React.memo(
                                   : 'text-red-600'
                               }`}
                             >
-                              {bill.daysStatus.isFullyPaid
-                                ? `Cleared in\n${formatDaysDuration(
-                                    bill.daysStatus.months,
-                                    bill.daysStatus.remainingDays,
-                                  )}`
-                                : `Overdue by\n${formatDaysDuration(
-                                    bill.daysStatus.months,
-                                    bill.daysStatus.remainingDays,
-                                  )}`}
+                              {agingStatusText(bill.daysStatus, language, true)}
                             </dd>
                           </div>
                         ) : null}
@@ -401,30 +508,30 @@ const AccountCard: FC<AccountCardProps> = React.memo(
                 <TableHeader>
                   <TableRow className="bg-gray-200 dark:bg-gray-900 whitespace-nowrap">
                     <TableCell className="w-[120px] align-bottom">
-                      Bill #
+                      {labels.billNumber}
                     </TableCell>
                     <TableCell className="w-[100px] align-bottom">
-                      Bill %
+                      {labels.billPercent}
                     </TableCell>
                     <TableCell className="w-[120px] align-bottom">
-                      Bill Date
+                      {labels.billDate}
                     </TableCell>
                     <TableCell className="w-[120px] text-right align-bottom">
-                      Bill Amount
+                      {labels.billAmount}
                     </TableCell>
                     {activeReceiptIndexes.map((i) => (
                       <React.Fragment key={`receipt-head-${i}`}>
                         <TableCell className="w-[120px] text-right align-bottom">
-                          Received {i + 1}
+                          {labels.received} {i + 1}
                         </TableCell>
                         <TableCell className="w-[120px] text-right align-bottom">
-                          Balance {i + 1}
+                          {labels.balance} {i + 1}
                         </TableCell>
                       </React.Fragment>
                     ))}
                     {!hideStatus && (
                       <TableCell className="w-[120px] text-center align-bottom">
-                        Days Status
+                        {labels.daysStatus}
                       </TableCell>
                     )}
                   </TableRow>
@@ -446,7 +553,10 @@ const AccountCard: FC<AccountCardProps> = React.memo(
                           <TableCell className="font-medium align-bottom">
                             <div>
                               <span className="inline-flex items-center gap-1">
-                                {bill.billNumber}
+                                {localizedAgingBillNumber(
+                                  bill.billNumber,
+                                  language,
+                                )}
                                 {bill.invoiceId != null ? (
                                   <button
                                     type="button"
@@ -454,8 +564,8 @@ const AccountCard: FC<AccountCardProps> = React.memo(
                                     aria-expanded={linesOpen}
                                     aria-label={
                                       linesOpen
-                                        ? 'Hide bill lines'
-                                        : 'Show bill lines'
+                                        ? labels.hideBillLines
+                                        : labels.showBillLines
                                     }
                                     onClick={() => {
                                       if (bill.invoiceId != null) {
@@ -482,7 +592,10 @@ const AccountCard: FC<AccountCardProps> = React.memo(
                             {formatJournalDiscountLabel(bill.billPercentage)}
                           </TableCell>
                           <TableCell className="align-bottom">
-                            <DateCell value={bill.billDate} />
+                            <DateCell
+                              value={bill.billDate}
+                              language={language}
+                            />
                           </TableCell>
                           <TableCell className="text-right align-bottom">
                             {getFormattedCurrencyInt(bill.billAmount, {
@@ -495,20 +608,10 @@ const AccountCard: FC<AccountCardProps> = React.memo(
                               <React.Fragment key={`receipt-cell-${i}`}>
                                 <TableCell className="text-right align-bottom">
                                   {receipt ? (
-                                    <>
-                                      <div className="text-xs text-muted-foreground">
-                                        {format(
-                                          new Date(receipt.receivedDate),
-                                          'MMM dd',
-                                        )}
-                                      </div>
-                                      <div>
-                                        {getFormattedCurrencyInt(
-                                          receipt.receivedAmount,
-                                          { withoutCurrency: true },
-                                        )}
-                                      </div>
-                                    </>
+                                    <ReceiptAmountCell
+                                      receipt={receipt}
+                                      language={language}
+                                    />
                                   ) : (
                                     '-'
                                   )}
@@ -532,15 +635,11 @@ const AccountCard: FC<AccountCardProps> = React.memo(
                                     : 'text-red-600'
                                 }`}
                               >
-                                {bill.daysStatus.isFullyPaid
-                                  ? `Cleared in\n${formatDaysDuration(
-                                      bill.daysStatus.months,
-                                      bill.daysStatus.remainingDays,
-                                    )}`
-                                  : `Overdue by\n${formatDaysDuration(
-                                      bill.daysStatus.months,
-                                      bill.daysStatus.remainingDays,
-                                    )}`}
+                                {agingStatusText(
+                                  bill.daysStatus,
+                                  language,
+                                  true,
+                                )}
                               </span>
                             </TableCell>
                           )}
@@ -555,6 +654,7 @@ const AccountCard: FC<AccountCardProps> = React.memo(
                                 invoice={openInvoice}
                                 accountId={account.accountId}
                                 memberAccountIds={account.memberAccountIds}
+                                language={language}
                               />
                             </TableCell>
                           </TableRow>
@@ -570,14 +670,21 @@ const AccountCard: FC<AccountCardProps> = React.memo(
 
         {account.unallocatedReceipts.length > 0 && (
           <div className="mt-4 p-3 bg-muted rounded-lg">
-            <h4 className="font-medium text-sm mb-2">Unallocated Receipts</h4>
+            <h4 className="font-medium text-sm mb-2">
+              {labels.unallocatedReceipts}
+            </h4>
             <div className="space-y-1">
               {account.unallocatedReceipts.map((receipt) => (
                 <div
                   key={`${account.accountId}-unallocated-${receipt.receivedDate}-${receipt.receivedAmount}`}
                   className="flex justify-between text-sm"
                 >
-                  <span>{formatDisplayDate(receipt.receivedDate)}</span>
+                  <span>
+                    <DateCell
+                      value={receipt.receivedDate}
+                      language={language}
+                    />
+                  </span>
                   <span>
                     {getFormattedCurrencyInt(receipt.receivedAmount, {
                       withoutCurrency: true,
@@ -588,6 +695,35 @@ const AccountCard: FC<AccountCardProps> = React.memo(
             </div>
           </div>
         )}
+
+        {includeCheques && (account.unallocatedCheques?.length ?? 0) > 0 ? (
+          <div className="mt-4 p-3 bg-muted rounded-lg">
+            <h4 className="font-medium text-sm mb-2">Unallocated Cheques</h4>
+            <div className="space-y-1">
+              {account.unallocatedCheques!.map((cheque) => (
+                <div
+                  key={`${account.accountId}-unallocated-chq-${cheque.chequeNumber}-${cheque.dueDate}-${cheque.amount}`}
+                  className="flex justify-between text-sm"
+                >
+                  <span>
+                    Chq#{cheque.chequeNumber}
+                    {cheque.dueDate ? (
+                      <>
+                        {' · due '}
+                        <DateCell value={cheque.dueDate} language={language} />
+                      </>
+                    ) : null}
+                  </span>
+                  <span>
+                    {getFormattedCurrencyInt(cheque.amount, {
+                      withoutCurrency: true,
+                    })}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
       </div>
     );
   },
@@ -600,6 +736,9 @@ export const BillsAgingTables: FC<BillsAgingTablesProps> = React.memo(
     hideZeroRows = false,
     hideStatus = false,
     showHeadNames = false,
+    includeCheques = false,
+    heldForAccount,
+    language = 'en',
   }: BillsAgingTablesProps) => {
     const { accounts } = billsAging;
 
@@ -612,10 +751,20 @@ export const BillsAgingTables: FC<BillsAgingTablesProps> = React.memo(
             hideZeroRows={hideZeroRows}
             hideStatus={hideStatus}
             showHeadNames={showHeadNames}
+            includeCheques={includeCheques}
+            heldForAccount={heldForAccount}
+            language={language}
           />
         </div>
       ),
-      [hideZeroRows, hideStatus, showHeadNames],
+      [
+        hideZeroRows,
+        hideStatus,
+        showHeadNames,
+        includeCheques,
+        heldForAccount,
+        language,
+      ],
     );
 
     if (accounts.length <= 10) {
@@ -628,6 +777,9 @@ export const BillsAgingTables: FC<BillsAgingTablesProps> = React.memo(
               hideZeroRows={hideZeroRows}
               hideStatus={hideStatus}
               showHeadNames={showHeadNames}
+              includeCheques={includeCheques}
+              heldForAccount={heldForAccount}
+              language={language}
             />
           ))}
         </div>

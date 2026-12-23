@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
 import { trim } from 'lodash';
 import {
@@ -11,6 +11,12 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { Button } from '@/renderer/shad/ui/button';
+import { IncludeChequesToggle } from '@/renderer/components/IncludeChequesToggle';
+import {
+  loadIncludeCheques,
+  saveIncludeCheques,
+  usePendingChequeHeldOverlay,
+} from '@/renderer/hooks/usePendingChequeHeldOverlay';
 import {
   Select,
   SelectContent,
@@ -151,9 +157,33 @@ const CollectionSheetPage: React.FC = () => {
     handleDateChange,
     refreshData,
     catalogReady,
+    accounts,
+    setIncludeChequesOverlay,
   } = useCollectionSheet();
   const [toursOpen, setToursOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [includeCheques, setIncludeCheques] = useState(() =>
+    loadIncludeCheques('collectionSheet'),
+  );
+  const overlayAccountIds = useMemo(
+    () => accounts.map((a) => a.id).filter((id): id is number => id != null),
+    [accounts],
+  );
+  const { heldByAccountId } = usePendingChequeHeldOverlay(
+    overlayAccountIds,
+    includeCheques,
+  );
+  useEffect(() => {
+    if (!includeCheques) {
+      setIncludeChequesOverlay(null);
+      return;
+    }
+    const held: Record<number, number> = {};
+    heldByAccountId.forEach((row, accountId) => {
+      held[accountId] = row.heldAmount;
+    });
+    setIncludeChequesOverlay(held);
+  }, [includeCheques, heldByAccountId, setIncludeChequesOverlay]);
 
   const headers = collectionSheetHeaders(language);
   const period = dateLabel(dateRange, language);
@@ -177,6 +207,9 @@ const CollectionSheetPage: React.FC = () => {
       { id: 'billDate', label: headers.billDate },
       { id: 'billPercentage', label: headers.billPercentage },
       { id: 'balance', label: headers.balance },
+      ...(includeCheques
+        ? [{ id: 'chequesHeld', label: headers.chequesHeld }]
+        : []),
       ...tours.map((tour) => ({
         id: `tour_${tour.id}`,
         label: `${headers.tours}: ${tourColumnHeader(tour, language)}`,
@@ -186,7 +219,7 @@ const CollectionSheetPage: React.FC = () => {
       { id: 'difference', label: headers.difference },
       { id: 'remaining', label: headers.remaining },
     ],
-    [headers, tours, showUntoured, language],
+    [headers, tours, showUntoured, language, includeCheques],
   );
   const collectionSheetColumnIds = useMemo(
     () => collectionSheetColumnSpecs.map((column) => column.id),
@@ -527,6 +560,15 @@ const CollectionSheetPage: React.FC = () => {
                   </SelectContent>
                 </Select>
               </div>
+              <IncludeChequesToggle
+                id="collection-include-cheques"
+                checked={includeCheques}
+                label={language === 'ur' ? 'چیک شامل کریں' : 'Include cheques'}
+                onCheckedChange={(next) => {
+                  setIncludeCheques(next);
+                  saveIncludeCheques('collectionSheet', next);
+                }}
+              />
             </div>
           }
           actions={

@@ -1,12 +1,20 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { format } from 'date-fns';
 import { Button } from 'renderer/shad/ui/button';
 import { Download, Printer, RefreshCw } from 'lucide-react';
 import { cn, getFormattedCurrency } from 'renderer/lib/utils';
 import { Card } from 'renderer/shad/ui/card';
+import { IncludeChequesToggle } from '@/renderer/components/IncludeChequesToggle';
 import { ReportLayout } from 'renderer/components/ReportLayout';
 import { ReportFilter, ReportHeader } from 'renderer/components/ReportHeader';
 import VirtualSelect from '@/renderer/components/VirtualSelect';
+import {
+  loadIncludeCheques,
+  saveIncludeCheques,
+  usePendingChequeHeldOverlay,
+} from '@/renderer/hooks/usePendingChequeHeldOverlay';
+import type { LedgerView } from '@/types';
+import { formatLocalizedDisplayDate } from '@/lib/displayDate';
 import {
   exportReportToExcel,
   type LedgerParticularsExportMode,
@@ -17,9 +25,7 @@ import {
   DateRangePickerWithPresets,
   type DateRange,
 } from '@/renderer/shad/ui/datePicker';
-import type { LedgerView } from '@/types';
 import { extractJournalIdFromParticulars } from '@/shared/journalParticulars';
-import { formatLocalizedDisplayDate } from '@/lib/displayDate';
 import { ReportColumnsMenu } from '@/renderer/components/ReportColumnsMenu';
 import { useReportColumnVisibility } from '@/renderer/hooks/useReportColumnVisibility';
 import { loadSavedFilters } from '@/renderer/lib/reportFilters';
@@ -30,6 +36,12 @@ import { ledgerPrintStyles } from './ledgerPrintStyles';
 import { LedgerReportTable } from './LedgerReportTable';
 import { useLedgerReport } from './useLedgerReport';
 import { ledgerReportLabels, localizedBalanceType } from './ledgerLabels';
+import { ledgerChequeOverlayAccountIds } from './ledgerChequeOverlay';
+import {
+  appendPendingChequesToLedger,
+  ledgerTotalsAfterPendingCheques,
+} from './appendPendingChequesToLedger';
+import { printLedgerReportIframe } from './printLedgerReport';
 
 type LedgerReportRow = {
   date: string | Date;
@@ -194,7 +206,6 @@ const LedgerReportPage = () => {
     selectedAccountName,
     printAccountName,
     refreshData,
-    handlePrint,
     presetValue,
     rangeResponse,
     totals,
@@ -208,19 +219,123 @@ const LedgerReportPage = () => {
   );
 
   const [exportDialogOpen, setExportDialogOpen] = useState(false);
+  const [includeCheques, setIncludeCheques] = useState(() =>
+    loadIncludeCheques('ledgerReport'),
+  );
+
+  const overlayAccountIds = useMemo(
+    () =>
+      ledgerChequeOverlayAccountIds(
+        familyMode,
+        selectedAccount,
+        familyAccountIds,
+      ),
+    [familyMode, familyAccountIds, selectedAccount],
+  );
+
+  const { heldFor, cheques: pendingCheques } = usePendingChequeHeldOverlay(
+    overlayAccountIds,
+    includeCheques,
+  );
+  const chequeHeld = heldFor(overlayAccountIds, selectedAccount ?? 0);
 
   const latestBalance = rangeResponse?.closingBalance
     ? `${getFormattedCurrency(rangeResponse.closingBalance.balance).trim()} ${
         rangeResponse.closingBalance.balanceType
       }`
     : '';
+  const closingSigned =
+    rangeResponse?.closingBalance != null
+      ? rangeResponse.closingBalance.balanceType === 'Cr'
+        ? -Math.abs(rangeResponse.closingBalance.balance)
+        : Math.abs(rangeResponse.closingBalance.balance)
+      : null;
+  const netAfterCheques =
+    closingSigned != null ? closingSigned - chequeHeld.heldAmount : null;
+
+  const asOfDate = dateRange?.to
+    ? format(dateRange.to, 'yyyy-MM-dd')
+    : undefined;
+
+  const dateSubtitle = useMemo(
+    () =>
+      dateRange?.from && dateRange?.to
+        ? `${formatLocalizedDisplayDate(
+            dateRange.from,
+            language,
+          )} – ${formatLocalizedDisplayDate(dateRange.to, language)}`
+        : '',
+    [dateRange, language],
+  );
+
+  // cash ledger rows, then pending cheque credits so a shared report is current
+  const displayLedgerEntries = useMemo(() => {
+    if (!includeCheques || selectedAccount == null) return ledgerEntries;
+    return appendPendingChequesToLedger(
+      ledgerEntries,
+      pendingCheques,
+      overlayAccountIds,
+      {
+        accountId: selectedAccount,
+        asOfDate,
+        language,
+      },
+    );
+  }, [
+    includeCheques,
+    selectedAccount,
+    ledgerEntries,
+    pendingCheques,
+    overlayAccountIds,
+    asOfDate,
+    language,
+  ]);
+
+  const chequeCreditTotal = useMemo(() => {
+    if (!includeCheques) return 0;
+    return displayLedgerEntries
+      .filter((row) => row.id < 0)
+      .reduce((sum, row) => sum + (row.credit || 0), 0);
+  }, [includeCheques, displayLedgerEntries]);
+
+  const displayTotals = useMemo(
+    () =>
+      includeCheques
+        ? ledgerTotalsAfterPendingCheques(
+            totals,
+            rangeResponse?.openingBalance ?? null,
+            netAfterCheques,
+            chequeCreditTotal,
+          )
+        : totals,
+    [includeCheques, totals, rangeResponse, netAfterCheques, chequeCreditTotal],
+  );
+
+  const handlePrintLedger = useCallback(() => {
+    if (!displayLedgerEntries.length) return;
+    printLedgerReportIframe({
+      rows: displayLedgerEntries,
+      accountName: printAccountName,
+      dateSubtitle,
+      totals: displayTotals,
+      visibleColumns: visibleLedgerColumns,
+      language,
+    });
+  }, [
+    displayLedgerEntries,
+    printAccountName,
+    dateSubtitle,
+    displayTotals,
+    visibleLedgerColumns,
+    language,
+  ]);
 
   const runLedgerExcelExport = useCallback(
     (particularsMode: LedgerParticularsExportMode) => {
-      if (!ledgerEntries.length) return;
+      if (!displayLedgerEntries.length) return;
       try {
         const exportRows = buildLedgerReportExportRows(
-          ledgerEntries,
+          displayLedgerEntries,
           particularsMode,
           language,
         );
@@ -237,9 +352,12 @@ const LedgerReportPage = () => {
           particulars: '',
           tierBreakdown: '',
           narration: '',
-          credit: totals.totalCredit,
-          balance: totals.totalDifference,
-          balanceType: localizedBalanceType(language, totals.totalType) as any,
+          credit: displayTotals.totalCredit,
+          balance: displayTotals.totalDifference,
+          balanceType: localizedBalanceType(
+            language,
+            displayTotals.totalType,
+          ) as any,
         };
         exportReportToExcel(payload);
         toast({
@@ -257,10 +375,10 @@ const LedgerReportPage = () => {
       }
     },
     [
-      ledgerEntries,
+      displayLedgerEntries,
       printAccountName,
       dateRange,
-      totals,
+      displayTotals,
       visibleLedgerColumns,
       familyMode,
       language,
@@ -268,15 +386,7 @@ const LedgerReportPage = () => {
   );
 
   const canExport =
-    !isLoading && selectedAccount != null && ledgerEntries.length > 0;
-
-  const dateSubtitle =
-    dateRange?.from && dateRange?.to
-      ? `${formatLocalizedDisplayDate(
-          dateRange.from,
-          language,
-        )} – ${formatLocalizedDisplayDate(dateRange.to, language)}`
-      : '';
+    !isLoading && selectedAccount != null && displayLedgerEntries.length > 0;
 
   return (
     <ReportLayout
@@ -379,7 +489,7 @@ const LedgerReportPage = () => {
                 <Button
                   variant="outline"
                   size="icon"
-                  onClick={handlePrint}
+                  onClick={handlePrintLedger}
                   title="Print Ledger Report"
                 >
                   <Printer className="h-4 w-4" />
@@ -387,12 +497,54 @@ const LedgerReportPage = () => {
               </>
             }
           />
-          {selectedAccount && !isLoading && latestBalance && (
-            <div className="print:hidden text-right text-sm text-muted-foreground">
-              Closing Balance:{' '}
-              <span className="font-semibold">{latestBalance}</span>
+          {selectedAccount && !isLoading ? (
+            <div className="print:hidden flex flex-wrap items-start justify-between gap-3">
+              <IncludeChequesToggle
+                id="ledger-include-cheques"
+                checked={includeCheques}
+                label={_reportLabels.includeCheques}
+                onCheckedChange={(next) => {
+                  setIncludeCheques(next);
+                  saveIncludeCheques('ledgerReport', next);
+                }}
+              />
+              {latestBalance ? (
+                <div className="ml-auto text-right text-sm text-muted-foreground space-y-1">
+                  <div>
+                    Closing Balance:{' '}
+                    <span className="font-semibold">{latestBalance}</span>
+                  </div>
+                  {includeCheques ? (
+                    <div className="space-y-0.5">
+                      <div>
+                        {_reportLabels.chequesHeld}:{' '}
+                        <span className="font-semibold tabular-nums">
+                          {getFormattedCurrency(chequeHeld.heldAmount).trim()}
+                        </span>
+                        {chequeHeld.unspecifiedCount > 0
+                          ? ` (${chequeHeld.unspecifiedCount} TBD)`
+                          : ''}
+                      </div>
+                      {netAfterCheques != null ? (
+                        <div>
+                          {_reportLabels.netAfterCheques}:{' '}
+                          <span className="font-semibold tabular-nums">
+                            {getFormattedCurrency(
+                              Math.abs(netAfterCheques),
+                            ).trim()}{' '}
+                            {localizedBalanceType(
+                              language,
+                              netAfterCheques < 0 ? 'Cr' : 'Dr',
+                            )}
+                          </span>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
-          )}
+          ) : null}
           {familyMode && selectedAccount && !isLoading && (
             <div className="print:hidden text-xs text-muted-foreground">
               Included accounts:{' '}
@@ -413,12 +565,12 @@ const LedgerReportPage = () => {
       />
       {selectedAccount && !isLoading && (
         <LedgerReportTable
-          ledger={ledgerEntries}
+          ledger={displayLedgerEntries}
           isLoading={isLoading}
           accountName={selectedAccountName}
           dateSubtitle={dateSubtitle}
           language={language}
-          totals={totals}
+          totals={displayTotals}
           visibleColumns={visibleLedgerColumns}
         />
       )}

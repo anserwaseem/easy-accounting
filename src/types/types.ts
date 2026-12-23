@@ -656,6 +656,8 @@ export type LedgerView = Prettify<
     journalSummary?: JournalNarrationSummary | null;
     /** consolidated customer-family tier breakdown for a grouped sale invoice */
     tierBreakdown?: string;
+    /** pending-cheque due date so Urdu narration can match the date column */
+    chequeDueDate?: string | null;
   }
 >;
 export type JournalView = Prettify<Journal & { amount: number }>;
@@ -1078,6 +1080,21 @@ export interface UpdateChequeInput {
   actualClearanceDate?: string | null;
   allocations?: Array<{ accountId: number; amount?: number | null }>;
   notes?: string | null;
+}
+
+/** pending allocation overlay for account reports (status=pending only) */
+export interface PendingChequeHeldByAccount {
+  accountId: number;
+  /**
+   * sum of effective held: explicit amount>0, or (when the cheque has no
+   * positive splits) an equal share of the full cheque amount per tag
+   */
+  heldAmount: number;
+  /**
+   * distinct pending cheques still TBD here (zero tag beside a positive
+   * split on the same cheque — fully-unspecified cheques are imputed, not TBD)
+   */
+  unspecifiedCount: number;
 }
 
 // ==========================================

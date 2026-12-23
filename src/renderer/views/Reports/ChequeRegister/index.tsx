@@ -806,6 +806,7 @@ const ChequeRegisterPage = () => {
         }}
         charts={charts}
         accounts={accounts}
+        cheques={cheques}
         cheque={editCheque}
         onSaved={load}
       />

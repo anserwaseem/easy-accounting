@@ -4,6 +4,8 @@ import { Link } from 'react-router-dom';
 import type { Journal, JournalNarrationSummary, LedgerView } from '@/types';
 import { extractJournalIdFromParticulars } from '@/shared/journalParticulars';
 import { formatJournalDiscountLabel } from '@/lib/journalDiscountLabel';
+import { splitAroundLocalizedDisplayDate } from '@/lib/displayDate';
+import { DateCell } from '@/renderer/components/common/DateCell';
 
 interface NarrationCellProps {
   particulars: string;
@@ -12,6 +14,9 @@ interface NarrationCellProps {
   journalSummary?: JournalNarrationSummary | null;
   /** show Bill#/Discount lines (kept for single-account mode) */
   showBillAndDiscount?: boolean;
+  language?: 'en' | 'ur';
+  /** pending-cheque due date rendered like the ledger date column */
+  chequeDueDate?: string | null;
 }
 
 interface NarrationPrefetchedProps {
@@ -19,6 +24,8 @@ interface NarrationPrefetchedProps {
   printMode?: boolean;
   journalSummary: JournalNarrationSummary | null;
   showBillAndDiscount?: boolean;
+  language?: 'en' | 'ur';
+  chequeDueDate?: string | null;
 }
 
 /** no hooks — cheap to mount inside virtualized ledger rows */
@@ -30,9 +37,29 @@ const NarrationPrefetchedInner: React.FC<NarrationPrefetchedProps> = (
     printMode = false,
     journalSummary,
     showBillAndDiscount = true,
+    language = 'en',
+    chequeDueDate,
   } = props;
   const journalId = extractJournalIdFromParticulars(particulars);
-  if (!journalId) return null;
+  // pending-cheque overlay rows have narration but no journal to open
+  if (!journalId) {
+    const plain = journalSummary?.narration?.trim();
+    if (!plain) return null;
+    // match DateCell: Urdu day/year must stay LTR-isolated inside RTL narration
+    const split = chequeDueDate
+      ? splitAroundLocalizedDisplayDate(plain, chequeDueDate, language)
+      : null;
+    if (split) {
+      return (
+        <div className="text-muted-foreground">
+          {split.before}
+          <DateCell value={chequeDueDate} language={language} />
+          {split.after}
+        </div>
+      );
+    }
+    return <div className="text-muted-foreground">{plain}</div>;
+  }
 
   const linkLabel = journalSummary?.narration || `View Journal #${journalId}`;
   const billNumber = showBillAndDiscount
@@ -142,6 +169,8 @@ export const NarrationCell: React.FC<NarrationCellProps> = (props) => {
     printMode = false,
     journalSummary,
     showBillAndDiscount,
+    language,
+    chequeDueDate,
   } = props;
   if (journalSummary !== undefined) {
     return (
@@ -150,6 +179,8 @@ export const NarrationCell: React.FC<NarrationCellProps> = (props) => {
         printMode={printMode}
         journalSummary={journalSummary}
         showBillAndDiscount={showBillAndDiscount}
+        language={language}
+        chequeDueDate={chequeDueDate}
       />
     );
   }
@@ -162,11 +193,14 @@ export const NarrationCell: React.FC<NarrationCellProps> = (props) => {
 export const renderJournalCell = (
   info: { row: { original: LedgerView } },
   printMode = false,
+  language: 'en' | 'ur' = 'en',
 ) => (
   <NarrationCell
     particulars={info.row.original.particulars}
     printMode={printMode}
     journalSummary={info.row.original.journalSummary}
     showBillAndDiscount={!info.row.original.tierBreakdown}
+    language={language}
+    chequeDueDate={info.row.original.chequeDueDate}
   />
 );

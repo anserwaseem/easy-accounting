@@ -659,6 +659,11 @@ const electronHandler = {
     ) as Promise<number>,
   listUnresolvedCheques: (filters?: { chartId?: number; tourId?: number }) =>
     ipcRenderer.invoke('cheque:unresolved', filters) as Promise<Cheque[]>,
+  listPendingChequesForAccountIds: (accountIds: number[]) =>
+    ipcRenderer.invoke(
+      'cheque:listPendingForAccountIds',
+      accountIds,
+    ) as Promise<Cheque[]>,
   /**
    * Insert an account
    * @param account The account to insert

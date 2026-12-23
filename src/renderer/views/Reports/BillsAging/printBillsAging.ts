@@ -36,8 +36,17 @@ export const printBillsAgingIframe = (): void => {
     return;
   }
 
+  const language =
+    printHeader?.getAttribute('data-bills-aging-language') === 'ur'
+      ? 'ur'
+      : 'en';
+
   doc.open();
-  doc.write('<!DOCTYPE html><html><head></head><body></body></html>');
+  doc.write(
+    `<!DOCTYPE html><html lang="${language}" dir="${
+      language === 'ur' ? 'rtl' : 'ltr'
+    }"><head></head><body></body></html>`,
+  );
   doc.close();
 
   const { head } = doc;
@@ -57,7 +66,9 @@ export const printBillsAgingIframe = (): void => {
   });
   // guarantee the shared print rules and the report title are present
   const extra = document.createElement('style');
-  extra.textContent = printStyles;
+  extra.textContent = `${printStyles}
+    body { direction: ${language === 'ur' ? 'rtl' : 'ltr'}; }
+  `;
   head.appendChild(extra);
 
   const title = document.createElement('title');
