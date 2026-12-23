@@ -108,6 +108,40 @@ export const printAgentCommissionIframe = (
     salesInvoiceGrouping,
   );
   const byType = salesInvoiceGrouping === 'type';
+  const salesInvoiceLabelColSpan = [
+    byType && isVisible('type'),
+    byType && isVisible('discount'),
+    isVisible('date'),
+    isVisible('invoiceNumber'),
+    isVisible('customerCode'),
+    isVisible('customerName'),
+  ].filter(Boolean).length;
+  const salesInvoiceFooterRow = salesInvoiceRows.length
+    ? `<tr class="footer-row">
+        ${
+          salesInvoiceLabelColSpan > 0
+            ? `<td colspan="${salesInvoiceLabelColSpan}">Total</td>`
+            : ''
+        }
+        ${
+          isVisible('quantity')
+            ? `<td class="num">${report.totalQty.toLocaleString()}</td>`
+            : ''
+        }
+        ${
+          isVisible('charged')
+            ? `<td class="num">${escape(formatMoney(report.totalCharged))}</td>`
+            : ''
+        }
+        ${
+          isVisible('commission')
+            ? `<td class="num">${escape(
+                formatMoney(report.grossCommission),
+              )}</td>`
+            : ''
+        }
+      </tr>`
+    : '';
   const salesInvoiceDetailRows = salesInvoiceRows
     .map(
       (inv) => `<tr>
@@ -207,6 +241,18 @@ export const printAgentCommissionIframe = (
           <tbody>
             ${lineRows}
           </tbody>
+          <tfoot>
+            <tr class="footer-row">
+              <td colspan="7">Total</td>
+              <td class="num">${report.totalQty.toLocaleString()}</td>
+              <td></td>
+              <td class="num">${escape(formatMoney(report.totalCharged))}</td>
+              <td></td>
+              <td class="num">${escape(
+                formatMoney(report.grossCommission),
+              )}</td>
+            </tr>
+          </tfoot>
         </table>
       </div>
     `;
@@ -338,6 +384,9 @@ export const printAgentCommissionIframe = (
     <tbody>
       ${salesInvoiceDetailRows}
     </tbody>
+    <tfoot>
+      ${salesInvoiceFooterRow}
+    </tfoot>
   </table>
   `
       : ''

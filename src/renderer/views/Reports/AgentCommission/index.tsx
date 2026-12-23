@@ -596,75 +596,99 @@ const AgentCommissionReportPage: React.FC = () => {
       commission: Math.round(inv.totalCommission),
     }));
 
+    const salesInvoiceColumns = [
+      ...(salesInvoiceGrouping === 'type'
+        ? [
+            {
+              key: 'itemType',
+              header: 'Type',
+              format: 'string' as const,
+              width: 10,
+            },
+            {
+              key: 'discount',
+              header: 'Discount',
+              format: 'string' as const,
+              width: 12,
+            },
+          ]
+        : []),
+      { key: 'date', header: 'Date', format: 'string' as const, width: 12 },
+      {
+        key: 'invoiceNumber',
+        header: 'Sale #',
+        format: 'number' as const,
+        width: 10,
+      },
+      {
+        key: 'customerCode',
+        header: 'Code',
+        format: 'string' as const,
+        width: 12,
+      },
+      {
+        key: 'customerName',
+        header: 'Name',
+        format: 'string' as const,
+        width: 28,
+      },
+      { key: 'qty', header: 'Units', format: 'number' as const, width: 10 },
+      {
+        key: 'charged',
+        header: 'Charged (Rs.)',
+        format: 'currency' as const,
+        width: 14,
+      },
+      {
+        key: 'commission',
+        header: 'Commission (Rs.)',
+        format: 'currency' as const,
+        width: 16,
+      },
+    ].filter((column) => {
+      const map: Record<string, string> = {
+        itemType: 'type',
+        discount: 'discount',
+        date: 'date',
+        invoiceNumber: 'invoiceNumber',
+        customerCode: 'customerCode',
+        customerName: 'customerName',
+        qty: 'quantity',
+        charged: 'charged',
+        commission: 'commission',
+      };
+      const pickerId = map[String(column.key)];
+      return pickerId ? visibleInvoiceColumns.has(pickerId) : true;
+    });
+    const salesInvoiceFooterLabelKey = [
+      'customerName',
+      'customerCode',
+      'invoiceNumber',
+      'date',
+      'discount',
+      'itemType',
+    ].find((key) => salesInvoiceColumns.some((column) => column.key === key));
+
     const salesInvoicesSheet = {
       title,
       subtitle,
       sheetName: 'Sales Invoices',
-      columns: [
-        ...(salesInvoiceGrouping === 'type'
-          ? [
-              {
-                key: 'itemType',
-                header: 'Type',
-                format: 'string' as const,
-                width: 10,
-              },
-              {
-                key: 'discount',
-                header: 'Discount',
-                format: 'string' as const,
-                width: 12,
-              },
-            ]
-          : []),
-        { key: 'date', header: 'Date', format: 'string' as const, width: 12 },
-        {
-          key: 'invoiceNumber',
-          header: 'Sale #',
-          format: 'number' as const,
-          width: 10,
-        },
-        {
-          key: 'customerCode',
-          header: 'Code',
-          format: 'string' as const,
-          width: 12,
-        },
-        {
-          key: 'customerName',
-          header: 'Name',
-          format: 'string' as const,
-          width: 28,
-        },
-        { key: 'qty', header: 'Units', format: 'number' as const, width: 10 },
-        {
-          key: 'charged',
-          header: 'Charged (Rs.)',
-          format: 'currency' as const,
-          width: 14,
-        },
-        {
-          key: 'commission',
-          header: 'Commission (Rs.)',
-          format: 'currency' as const,
-          width: 16,
-        },
-      ].filter((column) => {
-        const map: Record<string, string> = {
-          itemType: 'type',
-          discount: 'discount',
-          date: 'date',
-          invoiceNumber: 'invoiceNumber',
-          customerCode: 'customerCode',
-          customerName: 'customerName',
-          qty: 'quantity',
-          charged: 'charged',
-          commission: 'commission',
-        };
-        const pickerId = map[String(column.key)];
-        return pickerId ? visibleInvoiceColumns.has(pickerId) : true;
-      }),
+      columns: salesInvoiceColumns,
       rows: salesInvoiceExportRows,
+      footerRow: {
+        ...(salesInvoiceFooterLabelKey
+          ? { [salesInvoiceFooterLabelKey]: 'TOTAL' }
+          : {}),
+        ...(visibleInvoiceColumns.has('quantity')
+          ? { qty: report.totalQty }
+          : {}),
+        ...(visibleInvoiceColumns.has('charged')
+          ? { charged: Math.round(report.totalCharged) }
+          : {}),
+        ...(visibleInvoiceColumns.has('commission')
+          ? { commission: Math.round(report.grossCommission) }
+          : {}),
+      },
     };
 
     const summaryRows: Array<Record<string, unknown>> = report.buckets.map(
