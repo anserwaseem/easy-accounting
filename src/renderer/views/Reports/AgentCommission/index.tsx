@@ -192,7 +192,8 @@ const AgentCommissionReportPage: React.FC = () => {
   const agentCommissionLineColumnSpecs = [
     { id: 'date', label: 'Date' },
     { id: 'invoiceNumber', label: 'Inv #' },
-    { id: 'customer', label: 'Customer' },
+    { id: 'customerCode', label: 'Code' },
+    { id: 'customerName', label: 'Name' },
     { id: 'item', label: 'Item / SKU' },
     { id: 'type', label: 'Type' },
     { id: 'quantity', label: 'Qty' },
@@ -581,9 +582,8 @@ const AgentCommissionReportPage: React.FC = () => {
       discount: inv.discountLabel ?? '',
       date: formatInvoiceDate(inv.invoiceDate),
       invoiceNumber: inv.invoiceNumber,
-      customer: inv.accountCode
-        ? `${inv.accountName} (${inv.accountCode})`
-        : inv.accountName,
+      customerCode: inv.accountCode ?? '',
+      customerName: inv.accountName,
       qty: inv.totalQty,
       charged: Math.round(inv.totalCharged),
     }));
@@ -617,8 +617,14 @@ const AgentCommissionReportPage: React.FC = () => {
           width: 10,
         },
         {
-          key: 'customer',
-          header: 'Customer',
+          key: 'customerCode',
+          header: 'Code',
+          format: 'string' as const,
+          width: 12,
+        },
+        {
+          key: 'customerName',
+          header: 'Name',
           format: 'string' as const,
           width: 28,
         },
@@ -699,9 +705,8 @@ const AgentCommissionReportPage: React.FC = () => {
       (line) => ({
         date: formatInvoiceDate(line.invoiceDate),
         invoiceNumber: line.invoiceNumber,
-        customer: line.accountCode
-          ? `${line.accountName} (${line.accountCode})`
-          : line.accountName,
+        customerCode: line.accountCode ?? '',
+        customerName: line.accountName,
         item: line.itemName,
         itemType: line.itemTypeName,
         quantity: line.quantity,
@@ -728,8 +733,14 @@ const AgentCommissionReportPage: React.FC = () => {
           width: 10,
         },
         {
-          key: 'customer',
-          header: 'Customer',
+          key: 'customerCode',
+          header: 'Code',
+          format: 'string' as const,
+          width: 12,
+        },
+        {
+          key: 'customerName',
+          header: 'Name',
           format: 'string' as const,
           width: 28,
         },
@@ -787,7 +798,8 @@ const AgentCommissionReportPage: React.FC = () => {
         const map: Record<string, string> = {
           date: 'date',
           invoiceNumber: 'invoiceNumber',
-          customer: 'customer',
+          customerCode: 'customerCode',
+          customerName: 'customerName',
           item: 'item',
           itemType: 'type',
           quantity: 'quantity',
@@ -802,7 +814,11 @@ const AgentCommissionReportPage: React.FC = () => {
       }),
       rows: lineRows,
       footerRow: {
-        customer: 'TOTAL',
+        ...(visibleLineColumns.has('customerName')
+          ? { customerName: 'TOTAL' }
+          : visibleLineColumns.has('customerCode')
+          ? { customerCode: 'TOTAL' }
+          : {}),
         quantity: report.totalQty,
         charged: Math.round(report.totalCharged),
         commission: Math.round(report.grossCommission),
@@ -1011,9 +1027,7 @@ const AgentCommissionReportPage: React.FC = () => {
         {visibleLineColumns.has('invoiceNumber') && (
           <th className="h-9 px-3 text-left w-20">Inv #</th>
         )}
-        {visibleLineColumns.has('customer') && (
-          <th className="h-9 px-3 text-left w-48">Customer</th>
-        )}
+        <th className="h-9 px-3 text-left w-48">Customer</th>
         {visibleLineColumns.has('item') && (
           <th className="h-9 px-3 text-left">Item / SKU</th>
         )}
@@ -1051,19 +1065,17 @@ const AgentCommissionReportPage: React.FC = () => {
         {visibleLineColumns.has('invoiceNumber') && (
           <td className="p-2.5 font-mono font-medium">#{line.invoiceNumber}</td>
         )}
-        {visibleLineColumns.has('customer') && (
-          <td
-            className="p-2.5 font-medium truncate max-w-[250px]"
-            title={line.accountName}
-          >
-            {line.accountName}
-            {line.accountCode && (
-              <span className="text-muted-foreground font-mono text-[11px] ml-1">
-                ({line.accountCode})
-              </span>
-            )}
-          </td>
-        )}
+        <td
+          className="p-2.5 font-medium truncate max-w-[250px]"
+          title={line.accountName}
+        >
+          {line.accountName}
+          {line.accountCode && (
+            <span className="text-muted-foreground font-mono text-[11px] ml-1">
+              ({line.accountCode})
+            </span>
+          )}
+        </td>
         {visibleLineColumns.has('item') && (
           <td className="p-2.5 font-medium text-foreground">
             <span className="whitespace-nowrap"> {line.itemName}</span>
@@ -1113,7 +1125,7 @@ const AgentCommissionReportPage: React.FC = () => {
     const labelSpan =
       (visibleLineColumns.has('date') ? 1 : 0) +
       (visibleLineColumns.has('invoiceNumber') ? 1 : 0) +
-      (visibleLineColumns.has('customer') ? 1 : 0) +
+      1 +
       (visibleLineColumns.has('item') ? 1 : 0) +
       (visibleLineColumns.has('type') ? 1 : 0);
     return (

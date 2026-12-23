@@ -115,9 +115,8 @@ export const printAgentCommissionIframe = (
       ${byType ? `<td class="fit">${escape(inv.discountLabel ?? '')}</td>` : ''}
       <td class="fit">${escape(formatDisplayDate(inv.invoiceDate))}</td>
       <td class="fit num">${inv.invoiceNumber}</td>
-      <td>${escape(inv.accountName)}${
-        inv.accountCode ? ` (${escape(inv.accountCode)})` : ''
-      }</td>
+      <td class="fit">${escape(inv.accountCode ?? '')}</td>
+      <td>${escape(inv.accountName)}</td>
       <td class="num">${escape(inv.totalQty.toLocaleString())}</td>
       <td class="num">${escape(formatMoney(inv.totalCharged))}</td>
     </tr>`,
@@ -148,10 +147,13 @@ export const printAgentCommissionIframe = (
             : ''
         }
         ${
-          isVisible('customer')
-            ? `<td>${escape(line.accountName)}${
-                line.accountCode ? ` (${escape(line.accountCode)})` : ''
-              }</td>`
+          isVisible('customerCode')
+            ? `<td class="fit">${escape(line.accountCode ?? '')}</td>`
+            : ''
+        }
+        ${
+          isVisible('customerName')
+            ? `<td>${escape(line.accountName)}</td>`
             : ''
         }
         ${isVisible('item') ? `<td>${escape(line.itemName)}</td>` : ''}
@@ -200,7 +202,8 @@ export const printAgentCommissionIframe = (
               <th class="fit">#</th>
               ${isVisible('date') ? '<th class="fit">Date</th>' : ''}
               ${isVisible('invoiceNumber') ? '<th class="fit">Inv #</th>' : ''}
-              ${isVisible('customer') ? '<th>Customer</th>' : ''}
+              ${isVisible('customerCode') ? '<th class="fit">Code</th>' : ''}
+              ${isVisible('customerName') ? '<th>Name</th>' : ''}
               ${isVisible('item') ? '<th>Item / SKU</th>' : ''}
               ${isVisible('type') ? '<th class="fit">Type</th>' : ''}
               ${isVisible('quantity') ? '<th class="num">Qty</th>' : ''}
@@ -334,7 +337,8 @@ export const printAgentCommissionIframe = (
         ${byType ? '<th class="fit">Discount</th>' : ''}
         <th class="fit">Date</th>
         <th class="fit">Sale #</th>
-        <th>Customer</th>
+        <th class="fit">Code</th>
+        <th>Name</th>
         <th class="num">Units</th>
         <th class="num">Charged</th>
       </tr>
