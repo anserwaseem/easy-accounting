@@ -1,6 +1,12 @@
 import { escape } from 'lodash';
 import type { AgentCommissionReport, CommissionAdjustment } from '@/types';
 import { formatDisplayDate } from '@/lib/displayDate';
+import { sortCommissionInvoicesNewestFirst } from '@/lib/commissionSalesBreakdown';
+import {
+  commissionSliceDiscountLabel,
+  listCommissionSalesInvoices,
+  type CommissionSalesInvoiceGrouping,
+} from '@/lib/commissionSalesInvoices';
 import { printStyles } from '../components/printStyles';
 
 interface PrintAgentCommissionOptions {
@@ -10,6 +16,7 @@ interface PrintAgentCommissionOptions {
   subtitle: string;
   includeLineItems?: boolean;
   visibleColumns?: ReadonlySet<string>;
+  salesInvoiceGrouping?: CommissionSalesInvoiceGrouping;
 }
 
 const formatMoney = (val: number | null | undefined): string => {
@@ -27,6 +34,7 @@ export const printAgentCommissionIframe = (
     subtitle,
     includeLineItems,
     visibleColumns,
+    salesInvoiceGrouping = 'invoice',
   } = options;
   const isVisible = (id: string) =>
     visibleColumns ? visibleColumns.has(id) : true;
@@ -53,10 +61,10 @@ export const printAgentCommissionIframe = (
       <td class="num">${escape(formatMoney(typeRow.totalCharged))}</td>
     </tr>`;
       const sliceHtml = typeRow.slices.map((slice) => {
-        const label =
-          slice.kind === 'net_rate'
-            ? 'Net rate'
-            : `${slice.discountPercent ?? 0}%`;
+        const label = commissionSliceDiscountLabel(
+          slice.kind,
+          slice.discountPercent,
+        );
         return `<tr>
       <td style="padding-left: 16px;">${escape(label)}</td>
       <td class="num">${escape(slice.totalQty.toLocaleString())}</td>
@@ -94,17 +102,18 @@ export const printAgentCommissionIframe = (
           .join('')
       : '';
 
-  const salesInvoiceDetailRows = (report.salesBreakdown ?? [])
-    .flatMap((typeRow) =>
-      typeRow.slices.flatMap((slice) => {
-        const discountLabel =
-          slice.kind === 'net_rate'
-            ? 'Net rate'
-            : `${slice.discountPercent ?? 0}%`;
-        return slice.invoices.map(
-          (inv) => `<tr>
-      <td>${escape(typeRow.itemTypeName)}</td>
-      <td class="fit">${escape(discountLabel)}</td>
+  const salesLines = report.buckets.flatMap((bucket) => bucket.lines);
+  const salesInvoiceRows = listCommissionSalesInvoices(
+    salesLines,
+    report.salesBreakdown ?? [],
+    salesInvoiceGrouping,
+  );
+  const byType = salesInvoiceGrouping === 'type';
+  const salesInvoiceDetailRows = salesInvoiceRows
+    .map(
+      (inv) => `<tr>
+      ${byType ? `<td>${escape(inv.itemTypeName ?? '')}</td>` : ''}
+      ${byType ? `<td class="fit">${escape(inv.discountLabel ?? '')}</td>` : ''}
       <td class="fit">${escape(formatDisplayDate(inv.invoiceDate))}</td>
       <td class="fit num">${inv.invoiceNumber}</td>
       <td>${escape(inv.accountName)}${
@@ -113,18 +122,16 @@ export const printAgentCommissionIframe = (
       <td class="num">${escape(inv.quantity.toLocaleString())}</td>
       <td class="num">${escape(formatMoney(inv.chargedAmount))}</td>
     </tr>`,
-        );
-      }),
     )
     .join('');
 
   // Optional line items table
   let lineItemsHtml = '';
   if (includeLineItems) {
-    // newest first — same as the By Invoice / All Line Items tabs
-    const allLines = report.buckets
-      .flatMap((b) => b.lines)
-      .sort((a, b) => b.invoiceNumber - a.invoiceNumber);
+    // newest date first — same as the By Invoice / All Line Items tabs
+    const allLines = sortCommissionInvoicesNewestFirst(
+      report.buckets.flatMap((b) => b.lines),
+    );
     const lineRows = allLines
       .map(
         (line, idx) => `<tr>
@@ -318,12 +325,14 @@ export const printAgentCommissionIframe = (
   ${
     salesInvoiceDetailRows
       ? `
-  <h2 style="font-size: 12px; margin: 14px 0 6px;">Sales Invoices by Type &amp; Discount</h2>
+  <h2 style="font-size: 12px; margin: 14px 0 6px;">${
+    byType ? 'Sales Invoices by Type &amp; Discount' : 'Sales Invoices'
+  }</h2>
   <table>
     <thead>
       <tr>
-        <th>Type</th>
-        <th class="fit">Discount</th>
+        ${byType ? '<th>Type</th>' : ''}
+        ${byType ? '<th class="fit">Discount</th>' : ''}
         <th class="fit">Date</th>
         <th class="fit">Sale #</th>
         <th>Customer</th>
