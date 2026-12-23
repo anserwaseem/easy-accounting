@@ -113,12 +113,32 @@ export const printAgentCommissionIframe = (
       (inv) => `<tr>
       ${byType ? `<td>${escape(inv.itemTypeName ?? '')}</td>` : ''}
       ${byType ? `<td class="fit">${escape(inv.discountLabel ?? '')}</td>` : ''}
-      <td class="fit">${escape(formatDisplayDate(inv.invoiceDate))}</td>
-      <td class="fit num">${inv.invoiceNumber}</td>
-      <td class="fit">${escape(inv.accountCode ?? '')}</td>
-      <td>${escape(inv.accountName)}</td>
-      <td class="num">${escape(inv.totalQty.toLocaleString())}</td>
-      <td class="num">${escape(formatMoney(inv.totalCharged))}</td>
+      ${
+        isVisible('date')
+          ? `<td class="fit">${escape(formatDisplayDate(inv.invoiceDate))}</td>`
+          : ''
+      }
+      ${
+        isVisible('invoiceNumber')
+          ? `<td class="fit num">${inv.invoiceNumber}</td>`
+          : ''
+      }
+      ${
+        isVisible('customerCode')
+          ? `<td class="fit">${escape(inv.accountCode ?? '')}</td>`
+          : ''
+      }
+      ${isVisible('customerName') ? `<td>${escape(inv.accountName)}</td>` : ''}
+      ${
+        isVisible('quantity')
+          ? `<td class="num">${escape(inv.totalQty.toLocaleString())}</td>`
+          : ''
+      }
+      ${
+        isVisible('charged')
+          ? `<td class="num">${escape(formatMoney(inv.totalCharged))}</td>`
+          : ''
+      }
     </tr>`,
     )
     .join('');
@@ -335,12 +355,12 @@ export const printAgentCommissionIframe = (
       <tr>
         ${byType ? '<th>Type</th>' : ''}
         ${byType ? '<th class="fit">Discount</th>' : ''}
-        <th class="fit">Date</th>
-        <th class="fit">Sale #</th>
-        <th class="fit">Code</th>
-        <th>Name</th>
-        <th class="num">Units</th>
-        <th class="num">Charged</th>
+        ${isVisible('date') ? '<th class="fit">Date</th>' : ''}
+        ${isVisible('invoiceNumber') ? '<th class="fit">Sale #</th>' : ''}
+        ${isVisible('customerCode') ? '<th class="fit">Code</th>' : ''}
+        ${isVisible('customerName') ? '<th>Name</th>' : ''}
+        ${isVisible('quantity') ? '<th class="num">Units</th>' : ''}
+        ${isVisible('charged') ? '<th class="num">Charged</th>' : ''}
       </tr>
     </thead>
     <tbody>

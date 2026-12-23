@@ -635,7 +635,18 @@ const AgentCommissionReportPage: React.FC = () => {
           format: 'currency' as const,
           width: 14,
         },
-      ],
+      ].filter((column) => {
+        const map: Record<string, string> = {
+          date: 'date',
+          invoiceNumber: 'invoiceNumber',
+          customerCode: 'customerCode',
+          customerName: 'customerName',
+          qty: 'quantity',
+          charged: 'charged',
+        };
+        const pickerId = map[String(column.key)];
+        return pickerId ? visibleLineColumns.has(pickerId) : true;
+      }),
       rows: salesInvoiceExportRows,
     };
 
