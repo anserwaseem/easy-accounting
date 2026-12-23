@@ -4,7 +4,7 @@ import { formatDisplayDate } from '@/lib/displayDate';
 import { sortCommissionInvoicesNewestFirst } from '@/lib/commissionSalesBreakdown';
 import {
   commissionSliceDiscountLabel,
-  listCommissionSalesInvoices,
+  groupCommissionInvoicesForView,
   type CommissionSalesInvoiceGrouping,
 } from '@/lib/commissionSalesInvoices';
 import { printStyles } from '../components/printStyles';
@@ -103,9 +103,8 @@ export const printAgentCommissionIframe = (
       : '';
 
   const salesLines = report.buckets.flatMap((bucket) => bucket.lines);
-  const salesInvoiceRows = listCommissionSalesInvoices(
+  const salesInvoiceRows = groupCommissionInvoicesForView(
     salesLines,
-    report.salesBreakdown ?? [],
     salesInvoiceGrouping,
   );
   const byType = salesInvoiceGrouping === 'type';
@@ -113,14 +112,13 @@ export const printAgentCommissionIframe = (
     .map(
       (inv) => `<tr>
       ${byType ? `<td>${escape(inv.itemTypeName ?? '')}</td>` : ''}
-      ${byType ? `<td class="fit">${escape(inv.discountLabel ?? '')}</td>` : ''}
       <td class="fit">${escape(formatDisplayDate(inv.invoiceDate))}</td>
       <td class="fit num">${inv.invoiceNumber}</td>
       <td>${escape(inv.accountName)}${
         inv.accountCode ? ` (${escape(inv.accountCode)})` : ''
       }</td>
-      <td class="num">${escape(inv.quantity.toLocaleString())}</td>
-      <td class="num">${escape(formatMoney(inv.chargedAmount))}</td>
+      <td class="num">${escape(inv.totalQty.toLocaleString())}</td>
+      <td class="num">${escape(formatMoney(inv.totalCharged))}</td>
     </tr>`,
     )
     .join('');
@@ -326,13 +324,12 @@ export const printAgentCommissionIframe = (
     salesInvoiceDetailRows
       ? `
   <h2 style="font-size: 12px; margin: 14px 0 6px;">${
-    byType ? 'Sales Invoices by Type &amp; Discount' : 'Sales Invoices'
+    byType ? 'Sales Invoices by Type' : 'Sales Invoices'
   }</h2>
   <table>
     <thead>
       <tr>
         ${byType ? '<th>Type</th>' : ''}
-        ${byType ? '<th class="fit">Discount</th>' : ''}
         <th class="fit">Date</th>
         <th class="fit">Sale #</th>
         <th>Customer</th>

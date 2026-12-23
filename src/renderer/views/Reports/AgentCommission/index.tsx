@@ -83,7 +83,6 @@ import { formatDisplayDate } from '@/lib/displayDate';
 import { sortCommissionInvoicesNewestFirst } from '@/lib/commissionSalesBreakdown';
 import {
   groupCommissionInvoicesForView,
-  listCommissionSalesInvoices,
   type CommissionInvoiceViewRow,
   type CommissionSalesInvoiceGrouping,
 } from '@/lib/commissionSalesInvoices';
@@ -106,8 +105,6 @@ const getAdjustmentColorClass = (adj: number) => {
   if (adj > 0) return 'text-emerald-600';
   return '';
 };
-
-type InvoiceSummary = CommissionInvoiceViewRow;
 
 const VirtuosoTable = forwardRef<
   HTMLTableElement,
@@ -188,7 +185,7 @@ const AgentCommissionReportPage: React.FC = () => {
   const [showUnpostConfirm, setShowUnpostConfirm] = useState(false);
   const [isUnposting, setIsUnposting] = useState(false);
   const [lineSearch, setLineSearch] = useState('');
-  // whole invoice matches the By Invoice tab; by type is the Excel/print split
+  // whole invoice keeps types together; by type splits a sale by item type
   const [salesInvoiceGrouping, setSalesInvoiceGrouping] =
     useState<CommissionSalesInvoiceGrouping>('invoice');
 
@@ -395,7 +392,7 @@ const AgentCommissionReportPage: React.FC = () => {
   }, [report, totalAdjustments]);
 
   // By Invoice rows: whole sale, or one type/discount slice
-  const invoicesList: InvoiceSummary[] = useMemo(() => {
+  const invoicesList: CommissionInvoiceViewRow[] = useMemo(() => {
     if (!report) return [];
     return groupCommissionInvoicesForView(
       report.buckets.flatMap((b) => b.lines),
@@ -429,8 +426,8 @@ const AgentCommissionReportPage: React.FC = () => {
 
   const virtualInvoiceRows = useMemo(() => {
     const rows: Array<
-      | { type: 'invoice'; invoice: InvoiceSummary }
-      | { type: 'detail'; invoice: InvoiceSummary }
+      | { type: 'invoice'; invoice: CommissionInvoiceViewRow }
+      | { type: 'detail'; invoice: CommissionInvoiceViewRow }
     > = [];
     for (const inv of invoicesList) {
       rows.push({ type: 'invoice', invoice: inv });
@@ -477,15 +474,6 @@ const AgentCommissionReportPage: React.FC = () => {
       report.buckets.flatMap((b) => b.lines),
     );
   }, [report]);
-
-  const salesInvoiceRows = useMemo(() => {
-    if (!report) return [];
-    return listCommissionSalesInvoices(
-      report.buckets.flatMap((bucket) => bucket.lines),
-      report.salesBreakdown,
-      salesInvoiceGrouping,
-    );
-  }, [report, salesInvoiceGrouping]);
 
   const filteredLines = useMemo(() => {
     if (!lineSearch.trim()) return allLineItems;
@@ -588,16 +576,15 @@ const AgentCommissionReportPage: React.FC = () => {
       },
     };
 
-    const salesInvoiceExportRows = salesInvoiceRows.map((inv) => ({
+    const salesInvoiceExportRows = invoicesList.map((inv) => ({
       itemType: inv.itemTypeName ?? '',
-      discount: inv.discountLabel ?? '',
       date: formatInvoiceDate(inv.invoiceDate),
       invoiceNumber: inv.invoiceNumber,
       customer: inv.accountCode
         ? `${inv.accountName} (${inv.accountCode})`
         : inv.accountName,
-      qty: inv.quantity,
-      charged: Math.round(inv.chargedAmount),
+      qty: inv.totalQty,
+      charged: Math.round(inv.totalCharged),
     }));
 
     const salesInvoicesSheet = {
@@ -612,12 +599,6 @@ const AgentCommissionReportPage: React.FC = () => {
                 header: 'Type',
                 format: 'string' as const,
                 width: 10,
-              },
-              {
-                key: 'discount',
-                header: 'Discount',
-                format: 'string' as const,
-                width: 12,
               },
             ]
           : []),
@@ -828,7 +809,7 @@ const AgentCommissionReportPage: React.FC = () => {
   };
 
   const byTypeInvoices = salesInvoiceGrouping === 'type';
-  const invoiceDetailColSpan = byTypeInvoices ? 9 : 7;
+  const invoiceDetailColSpan = byTypeInvoices ? 8 : 7;
 
   const renderInvoiceHeader = useCallback(
     () => (
@@ -839,9 +820,6 @@ const AgentCommissionReportPage: React.FC = () => {
         <th className="h-9 px-3 text-left">Customer Account</th>
         {byTypeInvoices ? (
           <th className="h-9 px-3 text-left w-16">Type</th>
-        ) : null}
-        {byTypeInvoices ? (
-          <th className="h-9 px-3 text-left w-20">Discount</th>
         ) : null}
         <th className="h-9 px-3 text-right w-24">Units</th>
         <th className="h-9 px-3 text-right w-36">Invoice Total</th>
@@ -854,7 +832,7 @@ const AgentCommissionReportPage: React.FC = () => {
   const renderInvoiceItem = useCallback(
     (
       _idx: number,
-      item: { type: 'invoice' | 'detail'; invoice: InvoiceSummary },
+      item: { type: 'invoice' | 'detail'; invoice: CommissionInvoiceViewRow },
     ) => {
       if (item.type === 'invoice') {
         const inv = item.invoice;
@@ -901,11 +879,6 @@ const AgentCommissionReportPage: React.FC = () => {
             {byTypeInvoices ? (
               <td className="p-2.5 text-muted-foreground">
                 {inv.itemTypeName ?? ''}
-              </td>
-            ) : null}
-            {byTypeInvoices ? (
-              <td className="p-2.5 font-mono text-muted-foreground whitespace-nowrap">
-                {inv.discountLabel ?? ''}
               </td>
             ) : null}
             <td className="p-2.5 text-right font-mono">
@@ -996,7 +969,7 @@ const AgentCommissionReportPage: React.FC = () => {
     if (!report) return null;
     return (
       <tr className="bg-muted/90 font-semibold text-foreground border-t text-xs">
-        <td colSpan={byTypeInvoices ? 6 : 4} className="p-2.5">
+        <td colSpan={byTypeInvoices ? 5 : 4} className="p-2.5">
           {byTypeInvoices
             ? `Total Across Type Rows (${invoicesList.length})`
             : `Total Across Invoices (${invoicesList.length} invoices)`}

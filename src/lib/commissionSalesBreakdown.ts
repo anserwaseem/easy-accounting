@@ -9,7 +9,7 @@ import type {
 } from '../types';
 
 /** calendar ms for newest-first invoice lists; unparseable dates sort last */
-export const commissionInvoiceDateMs = (invoiceDate: string): number =>
+const commissionInvoiceDateMs = (invoiceDate: string): number =>
   parseStoredDate(invoiceDate)?.getTime() ?? 0;
 
 /** newest date first, then sale number, then id */
