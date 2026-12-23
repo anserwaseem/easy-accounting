@@ -112,6 +112,7 @@ export const printAgentCommissionIframe = (
     .map(
       (inv) => `<tr>
       ${byType ? `<td>${escape(inv.itemTypeName ?? '')}</td>` : ''}
+      ${byType ? `<td class="fit">${escape(inv.discountLabel ?? '')}</td>` : ''}
       <td class="fit">${escape(formatDisplayDate(inv.invoiceDate))}</td>
       <td class="fit num">${inv.invoiceNumber}</td>
       <td>${escape(inv.accountName)}${
@@ -324,12 +325,13 @@ export const printAgentCommissionIframe = (
     salesInvoiceDetailRows
       ? `
   <h2 style="font-size: 12px; margin: 14px 0 6px;">${
-    byType ? 'Sales Invoices by Type' : 'Sales Invoices'
+    byType ? 'Sales Invoices by Type &amp; Discount' : 'Sales Invoices'
   }</h2>
   <table>
     <thead>
       <tr>
         ${byType ? '<th>Type</th>' : ''}
+        ${byType ? '<th class="fit">Discount</th>' : ''}
         <th class="fit">Date</th>
         <th class="fit">Sale #</th>
         <th>Customer</th>

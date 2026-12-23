@@ -1,7 +1,8 @@
 import type { CommissionReportItemLine } from '../types';
 import { sortCommissionInvoicesNewestFirst } from './commissionSalesBreakdown';
+import { lineHasNetPrice } from './invoiceLineAmount';
 
-/** whole invoice keeps types together; type splits by item type */
+/** whole invoice keeps types together; type splits by item type and discount */
 export type CommissionSalesInvoiceGrouping = 'invoice' | 'type';
 
 const roundMoney = (value: number): number => Math.round(value * 100) / 100;
@@ -11,7 +12,14 @@ export const commissionSliceDiscountLabel = (
   discountPercent: number | null,
 ): string => (kind === 'net_rate' ? 'Net rate' : `${discountPercent ?? 0}%`);
 
-/** one By Invoice row: the whole sale, or one item-type slice of it */
+const commissionLineDiscountLabel = (
+  line: Pick<CommissionReportItemLine, 'discount' | 'netPrice'>,
+): string =>
+  lineHasNetPrice(line.netPrice)
+    ? 'Net rate'
+    : `${Number(line.discount) || 0}%`;
+
+/** one By Invoice row: the whole sale, or one type/discount slice of it */
 export interface CommissionInvoiceViewRow {
   rowKey: string;
   invoiceId: number;
@@ -24,6 +32,8 @@ export interface CommissionInvoiceViewRow {
   totalCommission: number;
   /** set only when grouping is `type` */
   itemTypeName?: string;
+  /** set only when grouping is `type` */
+  discountLabel?: string;
   lines: CommissionReportItemLine[];
 }
 
@@ -33,7 +43,9 @@ const invoiceViewKey = (
 ): string => {
   if (grouping === 'invoice') return String(line.invoiceId);
   const typeName = line.itemTypeName?.trim() || 'Unknown';
-  return `${line.invoiceId}:${line.itemTypeId ?? 'none'}:${typeName}`;
+  return `${line.invoiceId}:${
+    line.itemTypeId ?? 'none'
+  }:${typeName}:${commissionLineDiscountLabel(line)}`;
 };
 
 /** By Invoice rows for screen, print, and Excel */
@@ -63,7 +75,10 @@ export const groupCommissionInvoicesForView = (
       totalCharged: line.chargedAmount,
       totalCommission: line.commissionAmount,
       ...(grouping === 'type'
-        ? { itemTypeName: line.itemTypeName?.trim() || 'Unknown' }
+        ? {
+            itemTypeName: line.itemTypeName?.trim() || 'Unknown',
+            discountLabel: commissionLineDiscountLabel(line),
+          }
         : {}),
       lines: [line],
     });

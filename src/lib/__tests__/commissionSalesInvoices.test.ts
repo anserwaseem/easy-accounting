@@ -79,14 +79,20 @@ describe('groupCommissionInvoicesForView', () => {
     expect(rows[1].itemTypeName).toBeUndefined();
   });
 
-  it('splits by item type only, newest date first', () => {
+  it('splits by item type and discount, newest date first', () => {
     const rows = groupCommissionInvoicesForView(lines, 'type');
     expect(
-      rows.map((row) => [row.invoiceNumber, row.itemTypeName, row.totalQty]),
+      rows.map((row) => [
+        row.invoiceNumber,
+        row.itemTypeName,
+        row.discountLabel,
+        row.totalQty,
+      ]),
     ).toEqual([
-      [12, 'F', 3],
-      [11, 'F', 3],
-      [11, 'T', 1],
+      [12, 'F', '20%', 3],
+      [11, 'F', '20%', 2],
+      [11, 'F', '28%', 1],
+      [11, 'T', '28%', 1],
     ]);
   });
 });

@@ -185,7 +185,7 @@ const AgentCommissionReportPage: React.FC = () => {
   const [showUnpostConfirm, setShowUnpostConfirm] = useState(false);
   const [isUnposting, setIsUnposting] = useState(false);
   const [lineSearch, setLineSearch] = useState('');
-  // whole invoice keeps types together; by type splits a sale by item type
+  // whole invoice keeps types together; by type splits a sale by item type and discount
   const [salesInvoiceGrouping, setSalesInvoiceGrouping] =
     useState<CommissionSalesInvoiceGrouping>('invoice');
 
@@ -578,6 +578,7 @@ const AgentCommissionReportPage: React.FC = () => {
 
     const salesInvoiceExportRows = invoicesList.map((inv) => ({
       itemType: inv.itemTypeName ?? '',
+      discount: inv.discountLabel ?? '',
       date: formatInvoiceDate(inv.invoiceDate),
       invoiceNumber: inv.invoiceNumber,
       customer: inv.accountCode
@@ -599,6 +600,12 @@ const AgentCommissionReportPage: React.FC = () => {
                 header: 'Type',
                 format: 'string' as const,
                 width: 10,
+              },
+              {
+                key: 'discount',
+                header: 'Discount',
+                format: 'string' as const,
+                width: 12,
               },
             ]
           : []),
@@ -809,7 +816,7 @@ const AgentCommissionReportPage: React.FC = () => {
   };
 
   const byTypeInvoices = salesInvoiceGrouping === 'type';
-  const invoiceDetailColSpan = byTypeInvoices ? 8 : 7;
+  const invoiceDetailColSpan = byTypeInvoices ? 9 : 7;
 
   const renderInvoiceHeader = useCallback(
     () => (
@@ -820,6 +827,9 @@ const AgentCommissionReportPage: React.FC = () => {
         <th className="h-9 px-3 text-left">Customer Account</th>
         {byTypeInvoices ? (
           <th className="h-9 px-3 text-left w-16">Type</th>
+        ) : null}
+        {byTypeInvoices ? (
+          <th className="h-9 px-3 text-left w-20">Discount</th>
         ) : null}
         <th className="h-9 px-3 text-right w-24">Units</th>
         <th className="h-9 px-3 text-right w-36">Invoice Total</th>
@@ -879,6 +889,11 @@ const AgentCommissionReportPage: React.FC = () => {
             {byTypeInvoices ? (
               <td className="p-2.5 text-muted-foreground">
                 {inv.itemTypeName ?? ''}
+              </td>
+            ) : null}
+            {byTypeInvoices ? (
+              <td className="p-2.5 font-mono text-muted-foreground whitespace-nowrap">
+                {inv.discountLabel ?? ''}
               </td>
             ) : null}
             <td className="p-2.5 text-right font-mono">
@@ -969,7 +984,7 @@ const AgentCommissionReportPage: React.FC = () => {
     if (!report) return null;
     return (
       <tr className="bg-muted/90 font-semibold text-foreground border-t text-xs">
-        <td colSpan={byTypeInvoices ? 5 : 4} className="p-2.5">
+        <td colSpan={byTypeInvoices ? 6 : 4} className="p-2.5">
           {byTypeInvoices
             ? `Total Across Type Rows (${invoicesList.length})`
             : `Total Across Invoices (${invoicesList.length} invoices)`}
