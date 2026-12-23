@@ -80,11 +80,17 @@ import { exportReportWorkbook } from '@/renderer/lib/reportExport';
 import { cn } from '@/renderer/lib/utils';
 import { ipcErrorMessage } from '@/renderer/lib/ipcUserMessage';
 import { formatDisplayDate } from '@/lib/displayDate';
+import { sortCommissionInvoicesNewestFirst } from '@/lib/commissionSalesBreakdown';
+import {
+  listCommissionSalesInvoices,
+  type CommissionSalesInvoiceGrouping,
+} from '@/lib/commissionSalesInvoices';
 import { printStyles } from '../components/printStyles';
 import { AgentCommissionSheet } from '../../Accounts/AgentCommissionSheet';
 import { PostSettlementDialog } from './PostSettlementDialog';
 import { printAgentCommissionIframe } from './printAgentCommission';
 import { SalesBreakdownCard } from './SalesBreakdownCard';
+import { SalesInvoicesCard } from './SalesInvoicesCard';
 
 const formatMoney = (val: number | null | undefined): string => {
   if (val == null || Number.isNaN(val)) return '0';
@@ -191,6 +197,9 @@ const AgentCommissionReportPage: React.FC = () => {
   const [showUnpostConfirm, setShowUnpostConfirm] = useState(false);
   const [isUnposting, setIsUnposting] = useState(false);
   const [lineSearch, setLineSearch] = useState('');
+  // whole invoice matches the By Invoice tab; by type is the Excel/print split
+  const [salesInvoiceGrouping, setSalesInvoiceGrouping] =
+    useState<CommissionSalesInvoiceGrouping>('invoice');
 
   const agentCommissionLineColumnSpecs = [
     { id: 'date', label: 'Date' },
@@ -420,9 +429,7 @@ const AgentCommissionReportPage: React.FC = () => {
       inv.totalCommission += line.commissionAmount;
       inv.lines.push(line);
     }
-    return Array.from(map.values()).sort(
-      (a, b) => b.invoiceNumber - a.invoiceNumber,
-    );
+    return sortCommissionInvoicesNewestFirst(Array.from(map.values()));
   }, [report]);
 
   const toggleInvoiceExpanded = useCallback((invoiceId: number) => {
@@ -480,13 +487,22 @@ const AgentCommissionReportPage: React.FC = () => {
     }
   };
 
-  // All lines for full audit table (newest invoices first, like By Invoice)
+  // all lines for full audit table (newest date first, like By Invoice)
   const allLineItems = useMemo(() => {
     if (!report) return [];
-    return report.buckets
-      .flatMap((b) => b.lines)
-      .sort((a, b) => b.invoiceNumber - a.invoiceNumber);
+    return sortCommissionInvoicesNewestFirst(
+      report.buckets.flatMap((b) => b.lines),
+    );
   }, [report]);
+
+  const salesInvoiceRows = useMemo(() => {
+    if (!report) return [];
+    return listCommissionSalesInvoices(
+      report.buckets.flatMap((bucket) => bucket.lines),
+      report.salesBreakdown,
+      salesInvoiceGrouping,
+    );
+  }, [report, salesInvoiceGrouping]);
 
   const filteredLines = useMemo(() => {
     if (!lineSearch.trim()) return allLineItems;
@@ -516,6 +532,7 @@ const AgentCommissionReportPage: React.FC = () => {
       subtitle,
       includeLineItems: true,
       visibleColumns: visibleLineColumns,
+      salesInvoiceGrouping,
     });
   };
 
@@ -588,46 +605,39 @@ const AgentCommissionReportPage: React.FC = () => {
       },
     };
 
-    const salesInvoiceRows: Array<Record<string, unknown>> = [];
-    report.salesBreakdown.forEach((typeRow) => {
-      typeRow.slices.forEach((slice) => {
-        const discountLabel =
-          slice.kind === 'net_rate'
-            ? 'Net rate'
-            : `${slice.discountPercent ?? 0}%`;
-        slice.invoices.forEach((inv) => {
-          salesInvoiceRows.push({
-            itemType: typeRow.itemTypeName,
-            discount: discountLabel,
-            date: formatInvoiceDate(inv.invoiceDate),
-            invoiceNumber: inv.invoiceNumber,
-            customer: inv.accountCode
-              ? `${inv.accountName} (${inv.accountCode})`
-              : inv.accountName,
-            qty: inv.quantity,
-            charged: Math.round(inv.chargedAmount),
-          });
-        });
-      });
-    });
+    const salesInvoiceExportRows = salesInvoiceRows.map((inv) => ({
+      itemType: inv.itemTypeName ?? '',
+      discount: inv.discountLabel ?? '',
+      date: formatInvoiceDate(inv.invoiceDate),
+      invoiceNumber: inv.invoiceNumber,
+      customer: inv.accountCode
+        ? `${inv.accountName} (${inv.accountCode})`
+        : inv.accountName,
+      qty: inv.quantity,
+      charged: Math.round(inv.chargedAmount),
+    }));
 
     const salesInvoicesSheet = {
       title,
       subtitle,
       sheetName: 'Sales Invoices',
       columns: [
-        {
-          key: 'itemType',
-          header: 'Type',
-          format: 'string' as const,
-          width: 10,
-        },
-        {
-          key: 'discount',
-          header: 'Discount',
-          format: 'string' as const,
-          width: 12,
-        },
+        ...(salesInvoiceGrouping === 'type'
+          ? [
+              {
+                key: 'itemType',
+                header: 'Type',
+                format: 'string' as const,
+                width: 10,
+              },
+              {
+                key: 'discount',
+                header: 'Discount',
+                format: 'string' as const,
+                width: 12,
+              },
+            ]
+          : []),
         { key: 'date', header: 'Date', format: 'string' as const, width: 12 },
         {
           key: 'invoiceNumber',
@@ -649,7 +659,7 @@ const AgentCommissionReportPage: React.FC = () => {
           width: 14,
         },
       ],
-      rows: salesInvoiceRows,
+      rows: salesInvoiceExportRows,
     };
 
     const summaryRows: Array<Record<string, unknown>> = report.buckets.map(
@@ -1532,6 +1542,13 @@ const AgentCommissionReportPage: React.FC = () => {
                 dateSubtitle={`${formatInvoiceDate(
                   report.startDate,
                 )} to ${formatInvoiceDate(report.endDate)}`}
+                formatMoney={formatMoney}
+              />
+
+              <SalesInvoicesCard
+                grouping={salesInvoiceGrouping}
+                onGroupingChange={setSalesInvoiceGrouping}
+                rows={salesInvoiceRows}
                 formatMoney={formatMoney}
               />
 
