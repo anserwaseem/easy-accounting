@@ -1,5 +1,8 @@
 import { buildCommissionSalesBreakdown } from '../commissionSalesBreakdown';
-import { listCommissionSalesInvoices } from '../commissionSalesInvoices';
+import {
+  groupCommissionInvoicesForView,
+  listCommissionSalesInvoices,
+} from '../commissionSalesInvoices';
 import type { CommissionReportItemLine } from '../../types';
 
 const line = (
@@ -84,7 +87,7 @@ describe('listCommissionSalesInvoices', () => {
     expect(rows[1].itemTypeName).toBeUndefined();
   });
 
-  it('splits by type and discount, newest date first inside each slice', () => {
+  it('splits by type and discount, newest date first', () => {
     const rows = listCommissionSalesInvoices(lines, breakdown, 'type');
     expect(
       rows.map((row) => [
@@ -96,6 +99,25 @@ describe('listCommissionSalesInvoices', () => {
       ['F', '20%', 12],
       ['F', '20%', 11],
       ['T', '28%', 11],
+    ]);
+  });
+
+  it('builds By Invoice rows for whole invoices and type slices', () => {
+    const whole = groupCommissionInvoicesForView(lines, 'invoice');
+    expect(whole.map((row) => row.invoiceNumber)).toEqual([12, 11]);
+    expect(whole[1]).toMatchObject({
+      totalQty: 3,
+      totalCharged: 230,
+      totalCommission: 8,
+    });
+
+    const typed = groupCommissionInvoicesForView(lines, 'type');
+    expect(
+      typed.map((row) => [row.invoiceNumber, row.itemTypeName, row.totalQty]),
+    ).toEqual([
+      [12, 'F', 3],
+      [11, 'F', 2],
+      [11, 'T', 1],
     ]);
   });
 });

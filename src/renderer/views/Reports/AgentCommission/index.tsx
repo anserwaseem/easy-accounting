@@ -82,7 +82,9 @@ import { ipcErrorMessage } from '@/renderer/lib/ipcUserMessage';
 import { formatDisplayDate } from '@/lib/displayDate';
 import { sortCommissionInvoicesNewestFirst } from '@/lib/commissionSalesBreakdown';
 import {
+  groupCommissionInvoicesForView,
   listCommissionSalesInvoices,
+  type CommissionInvoiceViewRow,
   type CommissionSalesInvoiceGrouping,
 } from '@/lib/commissionSalesInvoices';
 import { printStyles } from '../components/printStyles';
@@ -90,7 +92,6 @@ import { AgentCommissionSheet } from '../../Accounts/AgentCommissionSheet';
 import { PostSettlementDialog } from './PostSettlementDialog';
 import { printAgentCommissionIframe } from './printAgentCommission';
 import { SalesBreakdownCard } from './SalesBreakdownCard';
-import { SalesInvoicesCard } from './SalesInvoicesCard';
 
 const formatMoney = (val: number | null | undefined): string => {
   if (val == null || Number.isNaN(val)) return '0';
@@ -106,17 +107,7 @@ const getAdjustmentColorClass = (adj: number) => {
   return '';
 };
 
-interface InvoiceSummary {
-  invoiceId: number;
-  invoiceNumber: number;
-  invoiceDate: string;
-  accountName: string;
-  accountCode?: string | null;
-  totalQty: number;
-  totalCharged: number;
-  totalCommission: number;
-  lines: CommissionReportItemLine[];
-}
+type InvoiceSummary = CommissionInvoiceViewRow;
 
 const VirtuosoTable = forwardRef<
   HTMLTableElement,
@@ -189,7 +180,7 @@ const AgentCommissionReportPage: React.FC = () => {
 
   // UI state
   const [activeTab, setActiveTab] = useState<string>('statement');
-  const [expandedInvoices, setExpandedInvoices] = useState<Set<number>>(
+  const [expandedInvoices, setExpandedInvoices] = useState<Set<string>>(
     new Set(),
   );
   const [showConfigSheet, setShowConfigSheet] = useState(false);
@@ -403,42 +394,34 @@ const AgentCommissionReportPage: React.FC = () => {
     return Math.round(report.grossCommission + totalAdjustments);
   }, [report, totalAdjustments]);
 
-  // Grouped Invoices for the "By Invoice" view
+  // By Invoice rows: whole sale, or one type/discount slice
   const invoicesList: InvoiceSummary[] = useMemo(() => {
     if (!report) return [];
-    const map = new Map<number, InvoiceSummary>();
-    const all = report.buckets.flatMap((b) => b.lines);
-    for (const line of all) {
-      let inv = map.get(line.invoiceId);
-      if (!inv) {
-        inv = {
-          invoiceId: line.invoiceId,
-          invoiceNumber: line.invoiceNumber,
-          invoiceDate: line.invoiceDate,
-          accountName: line.accountName,
-          accountCode: line.accountCode,
-          totalQty: 0,
-          totalCharged: 0,
-          totalCommission: 0,
-          lines: [],
-        };
-        map.set(line.invoiceId, inv);
-      }
-      inv.totalQty += line.quantity;
-      inv.totalCharged += line.chargedAmount;
-      inv.totalCommission += line.commissionAmount;
-      inv.lines.push(line);
-    }
-    return sortCommissionInvoicesNewestFirst(Array.from(map.values()));
-  }, [report]);
+    return groupCommissionInvoicesForView(
+      report.buckets.flatMap((b) => b.lines),
+      salesInvoiceGrouping,
+    );
+  }, [report, salesInvoiceGrouping]);
 
-  const toggleInvoiceExpanded = useCallback((invoiceId: number) => {
+  const uniqueInvoiceCount = useMemo(
+    () => new Set(invoicesList.map((row) => row.invoiceId)).size,
+    [invoicesList],
+  );
+
+  const changeSalesInvoiceGrouping = (
+    grouping: CommissionSalesInvoiceGrouping,
+  ) => {
+    setSalesInvoiceGrouping(grouping);
+    setExpandedInvoices(new Set());
+  };
+
+  const toggleInvoiceExpanded = useCallback((rowKey: string) => {
     setExpandedInvoices((prev) => {
       const next = new Set(prev);
-      if (next.has(invoiceId)) {
-        next.delete(invoiceId);
+      if (next.has(rowKey)) {
+        next.delete(rowKey);
       } else {
-        next.add(invoiceId);
+        next.add(rowKey);
       }
       return next;
     });
@@ -451,7 +434,7 @@ const AgentCommissionReportPage: React.FC = () => {
     > = [];
     for (const inv of invoicesList) {
       rows.push({ type: 'invoice', invoice: inv });
-      if (expandedInvoices.has(inv.invoiceId)) {
+      if (expandedInvoices.has(inv.rowKey)) {
         rows.push({ type: 'detail', invoice: inv });
       }
     }
@@ -844,6 +827,9 @@ const AgentCommissionReportPage: React.FC = () => {
     );
   };
 
+  const byTypeInvoices = salesInvoiceGrouping === 'type';
+  const invoiceDetailColSpan = byTypeInvoices ? 9 : 7;
+
   const renderInvoiceHeader = useCallback(
     () => (
       <tr className="bg-muted/80 text-muted-foreground font-semibold border-b text-xs">
@@ -851,12 +837,18 @@ const AgentCommissionReportPage: React.FC = () => {
         <th className="h-9 px-3 text-left w-28">Date</th>
         <th className="h-9 px-3 text-left w-24">Invoice #</th>
         <th className="h-9 px-3 text-left">Customer Account</th>
+        {byTypeInvoices ? (
+          <th className="h-9 px-3 text-left w-16">Type</th>
+        ) : null}
+        {byTypeInvoices ? (
+          <th className="h-9 px-3 text-left w-20">Discount</th>
+        ) : null}
         <th className="h-9 px-3 text-right w-24">Units</th>
         <th className="h-9 px-3 text-right w-36">Invoice Total</th>
         <th className="h-9 px-3 text-right w-36">Commission</th>
       </tr>
     ),
-    [],
+    [byTypeInvoices],
   );
 
   const renderInvoiceItem = useCallback(
@@ -866,7 +858,7 @@ const AgentCommissionReportPage: React.FC = () => {
     ) => {
       if (item.type === 'invoice') {
         const inv = item.invoice;
-        const isExpanded = expandedInvoices.has(inv.invoiceId);
+        const isExpanded = expandedInvoices.has(inv.rowKey);
         return (
           <>
             <td className="p-2.5">
@@ -875,7 +867,7 @@ const AgentCommissionReportPage: React.FC = () => {
                 variant="ghost"
                 size="sm"
                 className="h-6 w-6 p-0"
-                onClick={() => toggleInvoiceExpanded(inv.invoiceId)}
+                onClick={() => toggleInvoiceExpanded(inv.rowKey)}
                 aria-label={isExpanded ? 'Collapse invoice' : 'Expand invoice'}
               >
                 {isExpanded ? (
@@ -893,7 +885,7 @@ const AgentCommissionReportPage: React.FC = () => {
                 type="button"
                 variant="link"
                 className="h-auto p-0 text-xs font-mono font-semibold"
-                onClick={() => toggleInvoiceExpanded(inv.invoiceId)}
+                onClick={() => toggleInvoiceExpanded(inv.rowKey)}
               >
                 #{inv.invoiceNumber}
               </Button>
@@ -906,6 +898,16 @@ const AgentCommissionReportPage: React.FC = () => {
                 </span>
               )}
             </td>
+            {byTypeInvoices ? (
+              <td className="p-2.5 text-muted-foreground">
+                {inv.itemTypeName ?? ''}
+              </td>
+            ) : null}
+            {byTypeInvoices ? (
+              <td className="p-2.5 font-mono text-muted-foreground whitespace-nowrap">
+                {inv.discountLabel ?? ''}
+              </td>
+            ) : null}
             <td className="p-2.5 text-right font-mono">
               {inv.totalQty.toLocaleString()}
             </td>
@@ -921,7 +923,7 @@ const AgentCommissionReportPage: React.FC = () => {
 
       const inv = item.invoice;
       return (
-        <td colSpan={7} className="p-0 bg-muted/20">
+        <td colSpan={invoiceDetailColSpan} className="p-0 bg-muted/20">
           <div className="p-3 pl-10 border-y border-dashed">
             <div className="text-[11px] font-semibold text-muted-foreground mb-2">
               Line items on Invoice #{inv.invoiceNumber}:
@@ -982,15 +984,22 @@ const AgentCommissionReportPage: React.FC = () => {
         </td>
       );
     },
-    [expandedInvoices, toggleInvoiceExpanded],
+    [
+      byTypeInvoices,
+      expandedInvoices,
+      invoiceDetailColSpan,
+      toggleInvoiceExpanded,
+    ],
   );
 
   const renderInvoiceFooter = useCallback(() => {
     if (!report) return null;
     return (
       <tr className="bg-muted/90 font-semibold text-foreground border-t text-xs">
-        <td colSpan={4} className="p-2.5">
-          Total Across Invoices ({invoicesList.length} invoices)
+        <td colSpan={byTypeInvoices ? 6 : 4} className="p-2.5">
+          {byTypeInvoices
+            ? `Total Across Type Rows (${invoicesList.length})`
+            : `Total Across Invoices (${invoicesList.length} invoices)`}
         </td>
         <td className="p-2.5 text-right font-mono">
           {report.totalQty.toLocaleString()}
@@ -1003,7 +1012,7 @@ const AgentCommissionReportPage: React.FC = () => {
         </td>
       </tr>
     );
-  }, [report, invoicesList.length]);
+  }, [byTypeInvoices, report, invoicesList.length]);
 
   const renderLineHeader = useCallback(
     () => (
@@ -1380,7 +1389,7 @@ const AgentCommissionReportPage: React.FC = () => {
                   <span>
                     Invoices:{' '}
                     <strong className="text-foreground">
-                      {invoicesList.length}
+                      {uniqueInvoiceCount}
                     </strong>
                   </span>
                 </div>
@@ -1438,7 +1447,7 @@ const AgentCommissionReportPage: React.FC = () => {
               </TabsTrigger>
               <TabsTrigger value="by-invoice" className="gap-2 text-xs">
                 <Layers size={14} />
-                By Invoice ({invoicesList.length})
+                By Invoice ({uniqueInvoiceCount})
               </TabsTrigger>
               <TabsTrigger value="all-lines" className="gap-2 text-xs">
                 <ListOrdered size={14} />
@@ -1542,13 +1551,6 @@ const AgentCommissionReportPage: React.FC = () => {
                 dateSubtitle={`${formatInvoiceDate(
                   report.startDate,
                 )} to ${formatInvoiceDate(report.endDate)}`}
-                formatMoney={formatMoney}
-              />
-
-              <SalesInvoicesCard
-                grouping={salesInvoiceGrouping}
-                onGroupingChange={setSalesInvoiceGrouping}
-                rows={salesInvoiceRows}
                 formatMoney={formatMoney}
               />
 
@@ -1678,9 +1680,43 @@ const AgentCommissionReportPage: React.FC = () => {
             <TabsContent value="by-invoice">
               <Card className="shadow-none border">
                 <CardHeader className="py-3 px-4 border-b bg-muted/10">
-                  <CardTitle className="text-sm font-semibold">
-                    Commission Summary Grouped by Invoice
-                  </CardTitle>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <CardTitle className="text-sm font-semibold">
+                      Commission Summary Grouped by Invoice
+                    </CardTitle>
+                    <div
+                      className="flex items-center gap-1"
+                      role="group"
+                      aria-label="Invoice grouping"
+                    >
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={
+                          salesInvoiceGrouping === 'invoice'
+                            ? 'secondary'
+                            : 'outline'
+                        }
+                        aria-pressed={salesInvoiceGrouping === 'invoice'}
+                        onClick={() => changeSalesInvoiceGrouping('invoice')}
+                      >
+                        Whole invoice
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={
+                          salesInvoiceGrouping === 'type'
+                            ? 'secondary'
+                            : 'outline'
+                        }
+                        aria-pressed={salesInvoiceGrouping === 'type'}
+                        onClick={() => changeSalesInvoiceGrouping('type')}
+                      >
+                        By type
+                      </Button>
+                    </div>
+                  </div>
                 </CardHeader>
                 {invoicesList.length === 0 ? (
                   <div className="py-12 text-center text-sm text-muted-foreground">
@@ -1693,8 +1729,8 @@ const AgentCommissionReportPage: React.FC = () => {
                       data={virtualInvoiceRows}
                       computeItemKey={(_idx, item) =>
                         item.type === 'invoice'
-                          ? `inv_${item.invoice.invoiceId}`
-                          : `detail_${item.invoice.invoiceId}`
+                          ? `inv_${item.invoice.rowKey}`
+                          : `detail_${item.invoice.rowKey}`
                       }
                       components={virtuosoComponents}
                       fixedHeaderContent={renderInvoiceHeader}
