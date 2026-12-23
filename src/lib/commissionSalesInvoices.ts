@@ -1,5 +1,5 @@
 import type { CommissionReportItemLine } from '../types';
-import { sortCommissionInvoicesNewestFirst } from './commissionSalesBreakdown';
+import { sortCommissionInvoicesOldestFirst } from './commissionSalesBreakdown';
 import { lineHasNetPrice } from './invoiceLineAmount';
 
 /** whole invoice keeps types together; type splits by item type and discount */
@@ -83,7 +83,7 @@ export const groupCommissionInvoicesForView = (
       lines: [line],
     });
   });
-  return sortCommissionInvoicesNewestFirst(Array.from(map.values())).map(
+  return sortCommissionInvoicesOldestFirst(Array.from(map.values())).map(
     (row) => ({
       ...row,
       totalCharged: roundMoney(row.totalCharged),

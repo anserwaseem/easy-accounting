@@ -80,7 +80,7 @@ import { exportReportWorkbook } from '@/renderer/lib/reportExport';
 import { cn } from '@/renderer/lib/utils';
 import { ipcErrorMessage } from '@/renderer/lib/ipcUserMessage';
 import { formatDisplayDate } from '@/lib/displayDate';
-import { sortCommissionInvoicesNewestFirst } from '@/lib/commissionSalesBreakdown';
+import { sortCommissionInvoicesOldestFirst } from '@/lib/commissionSalesBreakdown';
 import {
   groupCommissionInvoicesForView,
   type CommissionInvoiceViewRow,
@@ -475,10 +475,10 @@ const AgentCommissionReportPage: React.FC = () => {
     }
   };
 
-  // all lines for full audit table (newest date first, like By Invoice)
+  // all lines for full audit table (oldest date first, like By Invoice)
   const allLineItems = useMemo(() => {
     if (!report) return [];
-    return sortCommissionInvoicesNewestFirst(
+    return sortCommissionInvoicesOldestFirst(
       report.buckets.flatMap((b) => b.lines),
     );
   }, [report]);

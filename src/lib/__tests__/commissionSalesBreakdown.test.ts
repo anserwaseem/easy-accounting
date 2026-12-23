@@ -171,7 +171,7 @@ describe('buildCommissionSalesBreakdown', () => {
     });
   });
 
-  it('lists invoices newest-first by date, then invoice number', () => {
+  it('lists invoices oldest-first by date, then invoice number', () => {
     const breakdown = buildCommissionSalesBreakdown([
       line({
         invoiceId: 1,
@@ -203,7 +203,7 @@ describe('buildCommissionSalesBreakdown', () => {
     ]);
 
     expect(breakdown[0].invoices.map((inv) => inv.invoiceNumber)).toEqual([
-      20, 10, 40,
+      40, 10, 20,
     ]);
   });
 

@@ -69,17 +69,17 @@ describe('groupCommissionInvoicesForView', () => {
 
   it('keeps types together and sorts whole invoices by date', () => {
     const rows = groupCommissionInvoicesForView(lines, 'invoice');
-    expect(rows.map((row) => row.invoiceNumber)).toEqual([12, 11]);
-    expect(rows[1]).toMatchObject({
+    expect(rows.map((row) => row.invoiceNumber)).toEqual([11, 12]);
+    expect(rows[0]).toMatchObject({
       invoiceNumber: 11,
       totalQty: 4,
       totalCharged: 300,
       totalCommission: 12,
     });
-    expect(rows[1].itemTypeName).toBeUndefined();
+    expect(rows[0].itemTypeName).toBeUndefined();
   });
 
-  it('splits by item type and discount, newest date first', () => {
+  it('splits by item type and discount, oldest date first', () => {
     const rows = groupCommissionInvoicesForView(lines, 'type');
     expect(
       rows.map((row) => [
@@ -89,10 +89,10 @@ describe('groupCommissionInvoicesForView', () => {
         row.totalQty,
       ]),
     ).toEqual([
-      [12, 'F', '20%', 3],
       [11, 'F', '20%', 2],
       [11, 'F', '28%', 1],
       [11, 'T', '28%', 1],
+      [12, 'F', '20%', 3],
     ]);
   });
 });

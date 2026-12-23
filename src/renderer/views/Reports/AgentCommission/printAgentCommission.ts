@@ -1,7 +1,7 @@
 import { escape } from 'lodash';
 import type { AgentCommissionReport, CommissionAdjustment } from '@/types';
 import { formatDisplayDate } from '@/lib/displayDate';
-import { sortCommissionInvoicesNewestFirst } from '@/lib/commissionSalesBreakdown';
+import { sortCommissionInvoicesOldestFirst } from '@/lib/commissionSalesBreakdown';
 import {
   commissionSliceDiscountLabel,
   groupCommissionInvoicesForView,
@@ -159,8 +159,8 @@ export const printAgentCommissionIframe = (
   // Optional line items table
   let lineItemsHtml = '';
   if (includeLineItems) {
-    // newest date first — same as the By Invoice / All Line Items tabs
-    const allLines = sortCommissionInvoicesNewestFirst(
+    // oldest date first — same as the By Invoice / All Line Items tabs
+    const allLines = sortCommissionInvoicesOldestFirst(
       report.buckets.flatMap((b) => b.lines),
     );
     const lineRows = allLines
