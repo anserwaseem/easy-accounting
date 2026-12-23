@@ -59,7 +59,7 @@ export const SalesBreakdownInvoiceSheet: React.FC<
                 <th className="py-2 pr-3 font-medium">Sale #</th>
                 <th className="py-2 pr-3 font-medium">Customer</th>
                 <th className="py-2 pr-3 text-right font-medium">Qty</th>
-                <th className="py-2 text-right font-medium">Charged</th>
+                <th className="py-2 text-right font-medium">Amount</th>
               </tr>
             </thead>
             <tbody>

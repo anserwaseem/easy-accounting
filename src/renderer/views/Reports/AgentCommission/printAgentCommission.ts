@@ -233,7 +233,7 @@ export const printAgentCommissionIframe = (
               <th class="fit">Type</th>
               <th class="num">Qty</th>
               <th class="num">Price</th>
-              <th class="num">Charged</th>
+              <th class="num">Amount</th>
               <th class="fit">Rate</th>
               <th class="num">Commission</th>
             </tr>
@@ -317,7 +317,7 @@ export const printAgentCommissionIframe = (
       <div class="metric-val">${report.totalQty.toLocaleString()}</div>
     </div>
     <div class="metric-item">
-      <div class="metric-label">Total Charged</div>
+      <div class="metric-label">Total Amount</div>
       <div class="metric-val">Rs. ${formatMoney(report.totalCharged)}</div>
     </div>
     <div class="metric-item">
@@ -346,7 +346,7 @@ export const printAgentCommissionIframe = (
         <th>Type / Discount</th>
         <th class="num">Units</th>
         <th class="num">Invoices</th>
-        <th class="num">Sales Charged</th>
+        <th class="num">Sales Amount</th>
       </tr>
     </thead>
     <tbody>
@@ -377,7 +377,7 @@ export const printAgentCommissionIframe = (
         ${isVisible('customerCode') ? '<th class="fit">Code</th>' : ''}
         ${isVisible('customerName') ? '<th>Name</th>' : ''}
         ${isVisible('quantity') ? '<th class="num">Units</th>' : ''}
-        ${isVisible('charged') ? '<th class="num">Charged</th>' : ''}
+        ${isVisible('charged') ? '<th class="num">Amount</th>' : ''}
         ${isVisible('commission') ? '<th class="num">Commission</th>' : ''}
       </tr>
     </thead>
@@ -402,7 +402,7 @@ export const printAgentCommissionIframe = (
         <th>Commission Tier / Rule</th>
         <th class="fit">Rule Type</th>
         <th class="num">Units Sold</th>
-        <th class="num">Charged Amount</th>
+        <th class="num">Amount</th>
         <th class="num">Commission (Rs.)</th>
       </tr>
     </thead>

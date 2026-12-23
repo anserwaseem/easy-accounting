@@ -203,7 +203,7 @@ const AgentCommissionReportPage: React.FC = () => {
           ]
         : []),
       { id: 'quantity', label: 'Units' },
-      { id: 'charged', label: 'Charged' },
+      { id: 'charged', label: 'Amount' },
       { id: 'commission', label: 'Commission' },
     ],
     [salesInvoiceGrouping],
@@ -570,7 +570,7 @@ const AgentCommissionReportPage: React.FC = () => {
         },
         {
           key: 'charged',
-          header: 'Sales Charged (Rs.)',
+          header: 'Sales Amount (Rs.)',
           format: 'currency' as const,
           width: 18,
         },
@@ -635,7 +635,7 @@ const AgentCommissionReportPage: React.FC = () => {
       { key: 'qty', header: 'Units', format: 'number' as const, width: 10 },
       {
         key: 'charged',
-        header: 'Charged (Rs.)',
+        header: 'Amount (Rs.)',
         format: 'currency' as const,
         width: 14,
       },
@@ -733,7 +733,7 @@ const AgentCommissionReportPage: React.FC = () => {
         { key: 'qty', header: 'Units', format: 'number' as const, width: 12 },
         {
           key: 'charged',
-          header: 'Charged (Rs.)',
+          header: 'Amount (Rs.)',
           format: 'currency' as const,
           width: 18,
         },
@@ -824,7 +824,7 @@ const AgentCommissionReportPage: React.FC = () => {
         },
         {
           key: 'charged',
-          header: 'Charged (Rs.)',
+          header: 'Amount (Rs.)',
           format: 'currency' as const,
           width: 16,
         },
@@ -910,7 +910,7 @@ const AgentCommissionReportPage: React.FC = () => {
           <th className="h-9 px-3 text-right w-24">Units</th>
         ) : null}
         {showInvoiceCharged ? (
-          <th className="h-9 px-3 text-right w-36">Invoice Total</th>
+          <th className="h-9 px-3 text-right w-36">Amount</th>
         ) : null}
         {showInvoiceCommission ? (
           <th className="h-9 px-3 text-right w-36">Commission</th>
@@ -1029,7 +1029,7 @@ const AgentCommissionReportPage: React.FC = () => {
                   <th className="p-2 text-left">Type</th>
                   <th className="p-2 text-right">Qty</th>
                   <th className="p-2 text-right">Price</th>
-                  <th className="p-2 text-right">Sale Total</th>
+                  <th className="p-2 text-right">Amount</th>
                   <th className="p-2 text-right">Rate Applied</th>
                   <th className="p-2 text-right">Commission</th>
                 </tr>
@@ -1141,7 +1141,7 @@ const AgentCommissionReportPage: React.FC = () => {
         <th className="h-9 px-3 text-left w-20">Type</th>
         <th className="h-9 px-3 text-right w-16">Qty</th>
         <th className="h-9 px-3 text-right w-24">Price</th>
-        <th className="h-9 px-3 text-right w-28">Charged</th>
+        <th className="h-9 px-3 text-right w-28">Amount</th>
         <th className="h-9 px-3 text-right w-24">Rate</th>
         <th className="h-9 px-3 text-right w-28">Commission</th>
       </tr>
@@ -1434,7 +1434,7 @@ const AgentCommissionReportPage: React.FC = () => {
                 </p>
                 <div className="text-xs text-muted-foreground pt-1 flex items-center gap-3">
                   <span>
-                    Total Sales Charged:{' '}
+                    Total Sales Amount:{' '}
                     <strong className="text-foreground">
                       Rs. {formatMoney(report.totalCharged)}
                     </strong>
@@ -1539,7 +1539,7 @@ const AgentCommissionReportPage: React.FC = () => {
                           Units
                         </TableHead>
                         <TableHead className="text-right w-36 whitespace-nowrap">
-                          Sales Charged
+                          Sales Amount
                         </TableHead>
                         <TableHead className="text-right w-36 whitespace-nowrap">
                           Commission Earned
