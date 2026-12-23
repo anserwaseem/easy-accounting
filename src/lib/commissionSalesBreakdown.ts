@@ -1,4 +1,5 @@
 import { orderBy, sortBy } from 'lodash';
+import { parseStoredDate } from './displayDate';
 import { lineHasNetPrice } from './invoiceLineAmount';
 import type {
   CommissionSalesBreakdownInvoice,
@@ -6,6 +7,30 @@ import type {
   CommissionSalesDiscountSlice,
   CommissionSalesTypeBreakdown,
 } from '../types';
+
+/** calendar ms for newest-first invoice lists; unparseable dates sort last */
+export const commissionInvoiceDateMs = (invoiceDate: string): number =>
+  parseStoredDate(invoiceDate)?.getTime() ?? 0;
+
+/** newest date first, then sale number, then id */
+export const sortCommissionInvoicesNewestFirst = <
+  T extends {
+    invoiceDate: string;
+    invoiceNumber: number;
+    invoiceId: number;
+  },
+>(
+  rows: readonly T[],
+): T[] =>
+  orderBy(
+    rows,
+    [
+      (row) => commissionInvoiceDateMs(row.invoiceDate),
+      'invoiceNumber',
+      'invoiceId',
+    ],
+    ['desc', 'desc', 'desc'],
+  );
 
 const roundMoney = (value: number): number => Math.round(value * 100) / 100;
 
@@ -66,8 +91,8 @@ const addToInvoiceMap = (
 const finalizeInvoices = (
   map: Map<number, InvoiceAgg>,
 ): CommissionSalesBreakdownInvoice[] =>
-  // newest first — same as the By Invoice tab (invoiceNumber desc)
-  orderBy(Array.from(map.values()), ['invoiceNumber'], ['desc']).map((inv) => ({
+  // newest date first — same as the By Invoice tab
+  sortCommissionInvoicesNewestFirst(Array.from(map.values())).map((inv) => ({
     ...inv,
     chargedAmount: roundMoney(inv.chargedAmount),
   }));
