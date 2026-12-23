@@ -33,6 +33,7 @@ import { REPORT_FILTER_KEYS } from 'types';
 import { LedgerParticularsExportDialog, printStyles } from '../components';
 import { formatLedgerParticularsForExport } from './formatLedgerParticulars';
 import { ledgerPrintStyles } from './ledgerPrintStyles';
+import { LedgerFigureBox } from './LedgerFigureBox';
 import { LedgerReportTable } from './LedgerReportTable';
 import { useLedgerReport } from './useLedgerReport';
 import { ledgerReportLabels, localizedBalanceType } from './ledgerLabels';
@@ -240,10 +241,24 @@ const LedgerReportPage = () => {
   const chequeHeld = heldFor(overlayAccountIds, selectedAccount ?? 0);
 
   const latestBalance = rangeResponse?.closingBalance
-    ? `${getFormattedCurrency(rangeResponse.closingBalance.balance).trim()} ${
-        rangeResponse.closingBalance.balanceType
-      }`
+    ? `${getFormattedCurrency(
+        rangeResponse.closingBalance.balance,
+      ).trim()} ${localizedBalanceType(
+        language,
+        rangeResponse.closingBalance.balanceType,
+      )}`
     : '';
+  const includedAccountCodes = (accounts ?? [])
+    .filter((account) => familyAccountIds.includes(account.id))
+    .map((account) => String(account.code ?? account.id))
+    .join(', ');
+  const chequeHeldLabel = `${getFormattedCurrency(
+    chequeHeld.heldAmount,
+  ).trim()}${
+    chequeHeld.unspecifiedCount > 0
+      ? ` (${chequeHeld.unspecifiedCount} TBD)`
+      : ''
+  }`;
   const closingSigned =
     rangeResponse?.closingBalance != null
       ? rangeResponse.closingBalance.balanceType === 'Cr'
@@ -252,6 +267,15 @@ const LedgerReportPage = () => {
       : null;
   const netAfterCheques =
     closingSigned != null ? closingSigned - chequeHeld.heldAmount : null;
+  const netAfterChequesLabel =
+    netAfterCheques != null
+      ? `${getFormattedCurrency(
+          Math.abs(netAfterCheques),
+        ).trim()} ${localizedBalanceType(
+          language,
+          netAfterCheques < 0 ? 'Cr' : 'Dr',
+        )}`
+      : '';
 
   const asOfDate = dateRange?.to
     ? format(dateRange.to, 'yyyy-MM-dd')
@@ -458,6 +482,30 @@ const LedgerReportPage = () => {
                 </ReportFilter>
               </>
             }
+            summary={
+              selectedAccount && !isLoading && latestBalance ? (
+                <div className="flex min-w-0 flex-wrap items-stretch gap-2">
+                  <LedgerFigureBox
+                    label="Closing Balance"
+                    value={latestBalance}
+                  />
+                  {includeCheques ? (
+                    <>
+                      <LedgerFigureBox
+                        label={_reportLabels.chequesHeld}
+                        value={chequeHeldLabel}
+                      />
+                      {netAfterChequesLabel ? (
+                        <LedgerFigureBox
+                          label={_reportLabels.netAfterCheques}
+                          value={netAfterChequesLabel}
+                        />
+                      ) : null}
+                    </>
+                  ) : null}
+                </div>
+              ) : null
+            }
             actions={
               <>
                 <ReportColumnsMenu
@@ -498,62 +546,30 @@ const LedgerReportPage = () => {
             }
           />
           {selectedAccount && !isLoading ? (
-            <div className="print:hidden flex flex-wrap items-start justify-between gap-3">
-              <IncludeChequesToggle
-                id="ledger-include-cheques"
-                checked={includeCheques}
-                label={_reportLabels.includeCheques}
-                onCheckedChange={(next) => {
-                  setIncludeCheques(next);
-                  saveIncludeCheques('ledgerReport', next);
-                }}
-              />
-              {latestBalance ? (
-                <div className="ml-auto text-right text-sm text-muted-foreground space-y-1">
-                  <div>
-                    Closing Balance:{' '}
-                    <span className="font-semibold">{latestBalance}</span>
-                  </div>
-                  {includeCheques ? (
-                    <div className="space-y-0.5">
-                      <div>
-                        {_reportLabels.chequesHeld}:{' '}
-                        <span className="font-semibold tabular-nums">
-                          {getFormattedCurrency(chequeHeld.heldAmount).trim()}
-                        </span>
-                        {chequeHeld.unspecifiedCount > 0
-                          ? ` (${chequeHeld.unspecifiedCount} TBD)`
-                          : ''}
-                      </div>
-                      {netAfterCheques != null ? (
-                        <div>
-                          {_reportLabels.netAfterCheques}:{' '}
-                          <span className="font-semibold tabular-nums">
-                            {getFormattedCurrency(
-                              Math.abs(netAfterCheques),
-                            ).trim()}{' '}
-                            {localizedBalanceType(
-                              language,
-                              netAfterCheques < 0 ? 'Cr' : 'Dr',
-                            )}
-                          </span>
-                        </div>
-                      ) : null}
-                    </div>
-                  ) : null}
+            <div
+              className={cn(
+                'print:hidden flex flex-wrap items-center gap-3 pb-2',
+                familyMode ? 'justify-between' : 'justify-end',
+              )}
+            >
+              {familyMode ? (
+                <div className="text-xs text-muted-foreground">
+                  Included accounts (code): {includedAccountCodes}
                 </div>
               ) : null}
+              <div className="ml-auto">
+                <IncludeChequesToggle
+                  id="ledger-include-cheques"
+                  checked={includeCheques}
+                  label={_reportLabels.includeCheques}
+                  onCheckedChange={(next) => {
+                    setIncludeCheques(next);
+                    saveIncludeCheques('ledgerReport', next);
+                  }}
+                />
+              </div>
             </div>
           ) : null}
-          {familyMode && selectedAccount && !isLoading && (
-            <div className="print:hidden text-xs text-muted-foreground">
-              Included accounts:{' '}
-              {(accounts ?? [])
-                .filter((a: any) => familyAccountIds.includes(a.id))
-                .map((a: any) => String(a.code ?? a.id))
-                .join(', ')}
-            </div>
-          )}
         </>
       }
     >
