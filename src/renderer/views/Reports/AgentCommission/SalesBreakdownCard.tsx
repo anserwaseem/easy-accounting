@@ -3,6 +3,7 @@ import type {
   CommissionSalesDiscountSlice,
   CommissionSalesTypeBreakdown,
 } from '@/types';
+import { commissionSliceDiscountLabel } from '@/lib/commissionSalesInvoices';
 import { Button } from '@/renderer/shad/ui/button';
 import { Card, CardHeader, CardTitle } from '@/renderer/shad/ui/card';
 import {
@@ -26,10 +27,8 @@ interface SalesBreakdownCardProps {
   formatMoney: (val: number | null | undefined) => string;
 }
 
-const sliceLabel = (slice: CommissionSalesDiscountSlice) => {
-  if (slice.kind === 'net_rate') return 'Net rate';
-  return `${slice.discountPercent ?? 0}%`;
-};
+const sliceLabel = (slice: CommissionSalesDiscountSlice) =>
+  commissionSliceDiscountLabel(slice.kind, slice.discountPercent);
 
 interface InvoiceCountButtonProps {
   count: number;
