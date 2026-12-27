@@ -82,7 +82,6 @@ export const CORE_MIGRATION_NAMES: readonly string[] = [
   '062_dedupe_vendor_stock_purchases',
   '063_reseed_cheque_outbox',
   '064_cheque_discarded_status',
-  '065_repull_cheque_children_after_064',
   '066_cheque_discarded_on',
 ];
 
@@ -96,6 +95,8 @@ export function knownMigrationNames(): Set<string> {
     // this PR briefly numbered typed vendor-stock refs as 058 before main
     // shipped 058_cheques; local DBs that already applied it still import.
     '058_vendor_stock_typed_refs',
+    // removed after the local database that recorded it was restored
+    '065_repull_cheque_children_after_064',
   ]);
 }
 

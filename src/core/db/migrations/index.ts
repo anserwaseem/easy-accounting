@@ -35,7 +35,6 @@ import { migration061 } from './061_rebuild_vendor_stock_purchases_after_family'
 import { migration062 } from './062_dedupe_vendor_stock_purchases';
 import { migration063 } from './063_reseed_cheque_outbox';
 import { migration064 } from './064_cheque_discarded_status';
-import { migration065 } from './065_repull_cheque_children_after_064';
 import { migration066 } from './066_cheque_discarded_on';
 
 /**
@@ -101,6 +100,5 @@ export const CORE_MIGRATIONS: CoreMigration[] = [
   migration062,
   migration063,
   migration064,
-  migration065,
   migration066,
 ];
