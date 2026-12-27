@@ -82,6 +82,7 @@ export const formatChequeNotes = (cheque: Cheque): string => {
 
 /** date shown under the status pill */
 export const statusDateForCheque = (cheque: Cheque): string => {
+  if (cheque.status === 'discarded') return '';
   if (cheque.status === 'cleared') {
     return cheque.actualClearanceDate ?? '';
   }
@@ -124,10 +125,12 @@ export const filterCheques = (
     mode === 'all'
       ? cheques
       : mode === 'open'
-      ? cheques.filter((c) => c.status !== 'cleared')
+      ? cheques.filter(
+          (c) => c.status !== 'cleared' && c.status !== 'discarded',
+        )
       : cheques.filter(
           (c) =>
-            c.status !== 'cleared' &&
+            (c.status === 'pending' || c.status === 'bounced') &&
             !!c.expectedClearanceDate &&
             c.expectedClearanceDate <= asOf,
         );
