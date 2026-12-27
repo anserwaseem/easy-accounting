@@ -3,11 +3,7 @@ import { format } from 'date-fns';
 import { uniq } from 'lodash';
 import { Button } from 'renderer/shad/ui/button';
 import { Download, Printer, SlidersHorizontal, RefreshCw } from 'lucide-react';
-import {
-  cn,
-  getFormattedCurrencyInt,
-  getFixedNumber,
-} from 'renderer/lib/utils';
+import { getFormattedCurrencyInt, getFixedNumber } from 'renderer/lib/utils';
 import {
   loadIncludeCheques,
   saveIncludeCheques,
@@ -79,7 +75,12 @@ import {
   ALL_PARTIES_HEAD,
   type PartyOption,
 } from './useBillsAging';
-import { EmptyState, LoadingState, printStyles } from '../components';
+import {
+  EmptyState,
+  LoadingState,
+  printStyles,
+  ReportLanguageToggle,
+} from '../components';
 import { BillsAgingTables } from './BillsAgingTables';
 import {
   BillsAgingPrintTable,
@@ -858,32 +859,6 @@ const BillsAgingPage = () => {
                 <h1 className="title-new truncate">
                   {familyMode ? labels.combinedTitle : labels.title}
                 </h1>
-                <div className="flex rounded-md border">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={language === 'en' ? 'default' : 'ghost'}
-                    className={cn(
-                      'rounded-r-none',
-                      language === 'en' && 'pointer-events-none',
-                    )}
-                    onClick={() => handleLanguageChange('en')}
-                  >
-                    Eng
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant={language === 'ur' ? 'default' : 'ghost'}
-                    className={cn(
-                      'rounded-l-none',
-                      language === 'ur' && 'pointer-events-none',
-                    )}
-                    onClick={() => handleLanguageChange('ur')}
-                  >
-                    اردو
-                  </Button>
-                </div>
                 {!isLoading && (
                   <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-muted text-muted-foreground border">
                     {visibleAccounts.length}{' '}
@@ -1564,11 +1539,20 @@ const BillsAgingPage = () => {
               </div>
             )}
           </div>
-          <FamilyModeTabs
-            familyMode={familyMode}
-            onFamilyModeChange={changeFamilyMode}
-            label="Bills aging mode"
-          />
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <FamilyModeTabs
+              familyMode={familyMode}
+              onFamilyModeChange={changeFamilyMode}
+              label="Bills aging mode"
+            />
+            {/* language sits on the mode row so the title row can hold filters */}
+            <div className="ml-auto pb-1.5">
+              <ReportLanguageToggle
+                language={language}
+                onChange={handleLanguageChange}
+              />
+            </div>
+          </div>
         </div>
       }
     >

@@ -33,7 +33,11 @@ import { ReportColumnsMenu } from '@/renderer/components/ReportColumnsMenu';
 import { useReportColumnVisibility } from '@/renderer/hooks/useReportColumnVisibility';
 import { loadSavedFilters } from '@/renderer/lib/reportFilters';
 import { REPORT_FILTER_KEYS } from 'types';
-import { LedgerParticularsExportDialog, printStyles } from '../components';
+import {
+  LedgerParticularsExportDialog,
+  printStyles,
+  ReportLanguageToggle,
+} from '../components';
 import { formatLedgerParticularsForExport } from './formatLedgerParticulars';
 import { ledgerPrintStyles } from './ledgerPrintStyles';
 import { LedgerFigureBox } from './LedgerFigureBox';
@@ -426,34 +430,6 @@ const LedgerReportPage = () => {
             title={familyMode ? 'Combined Ledger Report' : 'Ledger Report'}
             filters={
               <>
-                <ReportFilter label="Language:">
-                  <div className="flex rounded-md border">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={language === 'en' ? 'default' : 'ghost'}
-                      className={cn(
-                        'rounded-r-none',
-                        language === 'en' && 'pointer-events-none',
-                      )}
-                      onClick={() => setLanguage('en')}
-                    >
-                      Eng
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={language === 'ur' ? 'default' : 'ghost'}
-                      className={cn(
-                        'rounded-l-none',
-                        language === 'ur' && 'pointer-events-none',
-                      )}
-                      onClick={() => setLanguage('ur')}
-                    >
-                      اردو
-                    </Button>
-                  </div>
-                </ReportFilter>
                 <ReportFilter label="Account:">
                   <div className="min-w-0 flex-1 sm:w-[200px] sm:flex-none">
                     <VirtualSelect
@@ -563,11 +539,20 @@ const LedgerReportPage = () => {
               </div>
             </div>
           ) : null}
-          <FamilyModeTabs
-            familyMode={familyMode}
-            onFamilyModeChange={setFamilyMode}
-            label="Ledger report mode"
-          />
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <FamilyModeTabs
+              familyMode={familyMode}
+              onFamilyModeChange={setFamilyMode}
+              label="Ledger report mode"
+            />
+            {/* language sits on the mode row so Account and Range keep the title row */}
+            <div className="ml-auto pb-1.5">
+              <ReportLanguageToggle
+                language={language}
+                onChange={setLanguage}
+              />
+            </div>
+          </div>
         </>
       }
     >
