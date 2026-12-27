@@ -413,7 +413,7 @@ describe('ChequeService', () => {
     });
     const discarded = await fx.cheque.discardCheque(id, 'paid online');
     expect(discarded.status).toBe('discarded');
-    expect(discarded.notes).toBe('held\npaid online');
+    expect(discarded.notes).toBe('paid online');
     expect(discarded.discardedOn).toBe(new Date().toLocaleDateString('en-CA'));
 
     const due = await fx.cheque.listDueCheques('2026-01-15');
@@ -438,6 +438,10 @@ describe('ChequeService', () => {
     const reopened = await fx.cheque.reopenCheque(id);
     expect(reopened.status).toBe('pending');
     expect(reopened.discardedOn).toBeNull();
+    expect(reopened.notes).toBe('paid online');
+
+    const discardedAgain = await fx.cheque.discardCheque(id, reopened.notes);
+    expect(discardedAgain.notes).toBe('paid online');
   });
 
   it('refuses to discard a cleared cheque', async () => {

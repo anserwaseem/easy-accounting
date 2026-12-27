@@ -10,8 +10,8 @@ import {
   DialogTitle,
 } from '@/renderer/shad/ui/dialog';
 import { Button } from '@/renderer/shad/ui/button';
-import { Input } from '@/renderer/shad/ui/input';
 import { Label } from '@/renderer/shad/ui/label';
+import { Textarea } from '@/renderer/shad/ui/textarea';
 import { toast } from '@/renderer/shad/ui/use-toast';
 
 interface DiscardChequeDialogProps {
@@ -27,7 +27,7 @@ export const DiscardChequeDialog: React.FC<DiscardChequeDialogProps> = ({
   cheque,
   onSaved,
 }) => {
-  const [notes, setNotes] = useState('');
+  const [notes, setNotes] = useState(cheque?.notes ?? '');
   const [submitting, setSubmitting] = useState(false);
 
   const submit = async () => {
@@ -64,7 +64,7 @@ export const DiscardChequeDialog: React.FC<DiscardChequeDialogProps> = ({
         <div className="grid gap-3 py-2">
           <div className="grid gap-1.5">
             <Label>Notes (optional)</Label>
-            <Input
+            <Textarea
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="e.g. paid online, returned to party"

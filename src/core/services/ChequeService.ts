@@ -638,12 +638,9 @@ export class ChequeService {
       cheque.status === 'pending' || cheque.status === 'bounced',
       'Only pending or bounced cheques can be discarded',
     );
-    const note = trim(notes ?? '');
-    const nextNotes = note
-      ? cheque.notes
-        ? `${cheque.notes}\n${note}`
-        : note
-      : cheque.notes ?? null;
+    // the dialog sends the full notes field; omitted means leave them alone
+    const nextNotes =
+      notes === undefined ? cheque.notes ?? null : trim(notes ?? '') || null;
     await this.db.run(SQL.discardCheque, {
       id: chequeId,
       notes: nextNotes,
