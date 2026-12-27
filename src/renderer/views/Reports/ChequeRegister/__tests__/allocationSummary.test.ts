@@ -147,7 +147,7 @@ describe('listChequeBounces', () => {
 });
 
 describe('statusDateForCheque', () => {
-  it('uses expected clear for pending, bounce date for bounced, actual for cleared', () => {
+  it('uses expected clear for pending, bounce date for bounced, actual for cleared, discard day for discarded', () => {
     expect(
       statusDateForCheque({
         chartId: 1,
@@ -185,6 +185,18 @@ describe('statusDateForCheque', () => {
         actualClearanceDate: '2026-01-15',
       }),
     ).toBe('2026-01-15');
+
+    expect(
+      statusDateForCheque({
+        chartId: 1,
+        chequeNumber: 'X',
+        amount: 1,
+        receivedDate: '2026-01-01',
+        expectedClearanceDate: '2026-02-01',
+        status: 'discarded',
+        discardedOn: '2026-01-18',
+      }),
+    ).toBe('2026-01-18');
   });
 });
 
@@ -223,13 +235,34 @@ describe('filterCheques', () => {
     ]);
   });
 
-  it('open excludes cleared only', () => {
+  it('open excludes cleared and discarded', () => {
     const rows: Cheque[] = [
       { ...base, id: 1, status: 'pending' },
       { ...base, id: 2, status: 'cleared' },
       { ...base, id: 3, status: 'bounced' },
+      { ...base, id: 4, status: 'discarded' },
     ];
     expect(filterCheques(rows, 'open').map((c) => c.id)).toEqual([1, 3]);
+  });
+
+  it('due excludes discarded cheques', () => {
+    const rows: Cheque[] = [
+      {
+        ...base,
+        id: 1,
+        expectedClearanceDate: '2026-01-10',
+        status: 'pending',
+      },
+      {
+        ...base,
+        id: 2,
+        expectedClearanceDate: '2026-01-10',
+        status: 'discarded',
+      },
+    ];
+    expect(filterCheques(rows, 'due', '2026-01-15').map((c) => c.id)).toEqual([
+      1,
+    ]);
   });
 
   it('filters by status', () => {

@@ -401,6 +401,65 @@ describe('ChequeService', () => {
     expect(reversed.reversed).toBe(1);
   });
 
+  it('discards a pending cheque and keeps it out of due and pending lists', async () => {
+    const id = await fx.cheque.recordReceivedCheque({
+      chartId: fx.agentHeadId,
+      chequeNumber: 'DISC-1',
+      amount: 25,
+      receivedDate: '2026-01-01',
+      expectedClearanceDate: '2026-01-10',
+      notes: 'held',
+      allocations: [{ accountId: fx.shopId, amount: 25 }],
+    });
+    const discarded = await fx.cheque.discardCheque(id, 'paid online');
+    expect(discarded.status).toBe('discarded');
+    expect(discarded.notes).toBe('paid online');
+    expect(discarded.discardedOn).toBe(new Date().toLocaleDateString('en-CA'));
+
+    const due = await fx.cheque.listDueCheques('2026-01-15');
+    expect(due.map((c) => c.chequeNumber)).not.toContain('DISC-1');
+    const pending = await fx.cheque.listPendingChequesForAccountIds([
+      fx.shopId,
+    ]);
+    expect(pending.map((c) => c.chequeNumber)).not.toContain('DISC-1');
+    const open = await fx.cheque.getUnresolvedCheques();
+    expect(open.map((c) => c.chequeNumber)).not.toContain('DISC-1');
+
+    await expect(
+      fx.cheque.clearCheque({
+        chequeId: id,
+        actualClearanceDate: '2026-01-16',
+      }),
+    ).rejects.toThrow(/reopened/);
+    await expect(fx.cheque.markBounced(id, '2026-01-16')).rejects.toThrow(
+      /reopened/,
+    );
+
+    const reopened = await fx.cheque.reopenCheque(id);
+    expect(reopened.status).toBe('pending');
+    expect(reopened.discardedOn).toBeNull();
+    expect(reopened.notes).toBe('paid online');
+
+    const discardedAgain = await fx.cheque.discardCheque(id, reopened.notes);
+    expect(discardedAgain.notes).toBe('paid online');
+  });
+
+  it('refuses to discard a cleared cheque', async () => {
+    const id = await fx.cheque.recordReceivedCheque({
+      chartId: fx.agentHeadId,
+      chequeNumber: 'DISC-CLR',
+      amount: 15,
+      receivedDate: '2026-01-01',
+    });
+    await fx.cheque.clearCheque({
+      chequeId: id,
+      actualClearanceDate: '2026-01-10',
+    });
+    await expect(fx.cheque.discardCheque(id)).rejects.toThrow(
+      /pending or bounced/,
+    );
+  });
+
   it('reopens a bounced cheque and keeps bounce history', async () => {
     const id = await fx.cheque.recordReceivedCheque({
       chartId: fx.agentHeadId,

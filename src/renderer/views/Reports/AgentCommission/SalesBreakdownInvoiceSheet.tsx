@@ -59,7 +59,7 @@ export const SalesBreakdownInvoiceSheet: React.FC<
                 <th className="py-2 pr-3 font-medium">Sale #</th>
                 <th className="py-2 pr-3 font-medium">Customer</th>
                 <th className="py-2 pr-3 text-right font-medium">Qty</th>
-                <th className="py-2 text-right font-medium">Charged</th>
+                <th className="py-2 text-right font-medium">Amount</th>
               </tr>
             </thead>
             <tbody>
@@ -88,6 +88,27 @@ export const SalesBreakdownInvoiceSheet: React.FC<
                 </tr>
               ))}
             </tbody>
+            <tfoot>
+              <tr className="border-t font-semibold">
+                <td className="py-2 pr-3" colSpan={3}>
+                  Total
+                </td>
+                <td className="py-2 pr-3 text-right tabular-nums">
+                  {selection.invoices
+                    .reduce((sum, inv) => sum + inv.quantity, 0)
+                    .toLocaleString()}
+                </td>
+                <td className="py-2 text-right tabular-nums">
+                  Rs.{' '}
+                  {formatMoney(
+                    selection.invoices.reduce(
+                      (sum, inv) => sum + inv.chargedAmount,
+                      0,
+                    ),
+                  )}
+                </td>
+              </tr>
+            </tfoot>
           </table>
         ) : null}
       </SheetContent>

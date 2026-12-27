@@ -8,12 +8,12 @@ import type {
   CommissionSalesTypeBreakdown,
 } from '../types';
 
-/** calendar ms for newest-first invoice lists; unparseable dates sort last */
+/** calendar ms for invoice lists; unparseable dates sort last */
 const commissionInvoiceDateMs = (invoiceDate: string): number =>
-  parseStoredDate(invoiceDate)?.getTime() ?? 0;
+  parseStoredDate(invoiceDate)?.getTime() ?? Number.POSITIVE_INFINITY;
 
-/** newest date first, then sale number, then id */
-export const sortCommissionInvoicesNewestFirst = <
+/** oldest date first, then sale number, then id */
+export const sortCommissionInvoicesOldestFirst = <
   T extends {
     invoiceDate: string;
     invoiceNumber: number;
@@ -29,7 +29,7 @@ export const sortCommissionInvoicesNewestFirst = <
       'invoiceNumber',
       'invoiceId',
     ],
-    ['desc', 'desc', 'desc'],
+    ['asc', 'asc', 'asc'],
   );
 
 const roundMoney = (value: number): number => Math.round(value * 100) / 100;
@@ -91,8 +91,8 @@ const addToInvoiceMap = (
 const finalizeInvoices = (
   map: Map<number, InvoiceAgg>,
 ): CommissionSalesBreakdownInvoice[] =>
-  // newest date first — same as the By Invoice tab
-  sortCommissionInvoicesNewestFirst(Array.from(map.values())).map((inv) => ({
+  // oldest date first — same as the By Invoice tab
+  sortCommissionInvoicesOldestFirst(Array.from(map.values())).map((inv) => ({
     ...inv,
     chargedAmount: roundMoney(inv.chargedAmount),
   }));

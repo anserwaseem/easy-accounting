@@ -343,6 +343,7 @@ export interface AppApi {
     bouncedOn: string,
     notes?: string | null,
   ) => Promise<number>;
+  discardCheque: (chequeId: number, notes?: string | null) => Promise<Cheque>;
   listUnresolvedCheques: (filters?: {
     chartId?: number;
     tourId?: number;

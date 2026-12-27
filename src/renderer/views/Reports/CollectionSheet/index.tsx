@@ -563,7 +563,6 @@ const CollectionSheetPage: React.FC = () => {
               <IncludeChequesToggle
                 id="collection-include-cheques"
                 checked={includeCheques}
-                label={language === 'ur' ? 'چیک شامل کریں' : 'Include cheques'}
                 onCheckedChange={(next) => {
                   setIncludeCheques(next);
                   saveIncludeCheques('collectionSheet', next);

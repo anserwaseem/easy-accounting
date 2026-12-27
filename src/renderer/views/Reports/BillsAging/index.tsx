@@ -3,11 +3,7 @@ import { format } from 'date-fns';
 import { uniq } from 'lodash';
 import { Button } from 'renderer/shad/ui/button';
 import { Download, Printer, SlidersHorizontal, RefreshCw } from 'lucide-react';
-import {
-  cn,
-  getFormattedCurrencyInt,
-  getFixedNumber,
-} from 'renderer/lib/utils';
+import { getFormattedCurrencyInt, getFixedNumber } from 'renderer/lib/utils';
 import {
   loadIncludeCheques,
   saveIncludeCheques,
@@ -52,6 +48,10 @@ import {
 } from 'renderer/shad/ui/datePicker';
 import { ReportLayout } from 'renderer/components/ReportLayout';
 import {
+  FamilyModePanel,
+  FamilyModeTabs,
+} from 'renderer/components/FamilyModeTabs';
+import {
   exportReportToExcel,
   type ReportExportPayload,
 } from 'renderer/lib/reportExport';
@@ -75,7 +75,12 @@ import {
   ALL_PARTIES_HEAD,
   type PartyOption,
 } from './useBillsAging';
-import { EmptyState, LoadingState, printStyles } from '../components';
+import {
+  EmptyState,
+  LoadingState,
+  printStyles,
+  ReportLanguageToggle,
+} from '../components';
 import { BillsAgingTables } from './BillsAgingTables';
 import {
   BillsAgingPrintTable,
@@ -835,471 +840,168 @@ const BillsAgingPage = () => {
 
   return (
     <ReportLayout
+      className="family-mode-folder"
       printStyles={printStyles}
+      headerClassName="overflow-visible border-b-0"
       bodyClassName={
         visibleAccounts.length > 10
-          ? 'flex min-h-0 flex-1 flex-col overflow-hidden py-2'
-          : 'py-2'
+          ? 'flex min-h-0 flex-1 flex-col overflow-hidden'
+          : undefined
       }
       header={
-        <div className="flex flex-col gap-2.5 pb-2">
-          {/* Header row: title, the key figure, the action buttons and
-              the Filters button all on one row on a wide screen, so the
-              report gets more room below. On a phone they still wrap. */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/40">
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <h1 className="title-new truncate">
-                {familyMode ? labels.combinedTitle : labels.title}
-              </h1>
-              <div
-                className="flex items-center gap-1"
-                role="group"
-                aria-label="Bills aging mode"
-              >
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={familyMode ? 'outline' : 'secondary'}
-                  aria-pressed={!familyMode}
-                  onClick={() => changeFamilyMode(false)}
-                >
-                  Single
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={familyMode ? 'secondary' : 'outline'}
-                  aria-pressed={familyMode}
-                  onClick={() => changeFamilyMode(true)}
-                >
-                  Combined
-                </Button>
+        <div className="flex flex-col">
+          <div className="flex flex-col gap-2.5 pb-2">
+            {/* Header row: title, the key figure, the action buttons and
+                the Filters button all on one row on a wide screen, so the
+                report gets more room below. On a phone they still wrap. */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/40">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <h1 className="title-new truncate">
+                  {familyMode ? labels.combinedTitle : labels.title}
+                </h1>
+                {!isLoading && (
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-muted text-muted-foreground border">
+                    {visibleAccounts.length}{' '}
+                    {familyMode
+                      ? visibleAccounts.length === 1
+                        ? labels.family
+                        : labels.families
+                      : visibleAccounts.length === 1
+                      ? labels.account
+                      : labels.accounts}
+                  </span>
+                )}
               </div>
-              <div className="flex rounded-md border">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={language === 'en' ? 'default' : 'ghost'}
-                  className={cn(
-                    'rounded-r-none',
-                    language === 'en' && 'pointer-events-none',
-                  )}
-                  onClick={() => handleLanguageChange('en')}
-                >
-                  Eng
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={language === 'ur' ? 'default' : 'ghost'}
-                  className={cn(
-                    'rounded-l-none',
-                    language === 'ur' && 'pointer-events-none',
-                  )}
-                  onClick={() => handleLanguageChange('ur')}
-                >
-                  اردو
-                </Button>
-              </div>
-              {!isLoading && (
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-muted text-muted-foreground border">
-                  {visibleAccounts.length}{' '}
-                  {familyMode
-                    ? visibleAccounts.length === 1
-                      ? labels.family
-                      : labels.families
-                    : visibleAccounts.length === 1
-                    ? labels.account
-                    : labels.accounts}
-                </span>
-              )}
-            </div>
 
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              {!isLoading && visibleAccounts.length > 0 && (
-                // The label sat beside the figure and took the room the
-                // figure needed, so the total was cut off. It is now
-                // its own line above it.
-                <div className="flex min-w-0 flex-wrap items-stretch gap-2">
-                  <div className="flex min-w-0 flex-col rounded-lg border bg-card/80 px-2.5 py-1.5">
-                    <span className="text-[10px] font-semibold leading-tight tracking-normal text-muted-foreground">
-                      {labels.totalOutstanding}
-                    </span>
-                    <span
-                      className={`mt-0.5 text-[15px] font-semibold leading-tight tabular-nums ${totalColor}`}
-                    >
-                      {getFormattedCurrencyInt(totalOutstanding, {
-                        withoutCurrency: true,
-                      })}
-                    </span>
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {!isLoading && visibleAccounts.length > 0 && (
+                  // The label sat beside the figure and took the room the
+                  // figure needed, so the total was cut off. It is now
+                  // its own line above it.
+                  <div className="flex min-w-0 flex-wrap items-stretch gap-2">
+                    <div className="flex min-w-0 flex-col rounded-lg border bg-card/80 px-2.5 py-1.5">
+                      <span className="text-[10px] font-semibold leading-tight tracking-normal text-muted-foreground">
+                        {labels.totalOutstanding}
+                      </span>
+                      <span
+                        className={`mt-0.5 text-[15px] font-semibold leading-tight tabular-nums ${totalColor}`}
+                      >
+                        {getFormattedCurrencyInt(totalOutstanding, {
+                          withoutCurrency: true,
+                        })}
+                      </span>
+                    </div>
+                    {includeCheques ? (
+                      <>
+                        <div className="flex min-w-0 flex-col rounded-lg border bg-card/80 px-2.5 py-1.5">
+                          <span className="text-[10px] font-semibold leading-tight tracking-normal text-muted-foreground">
+                            Cheques held
+                          </span>
+                          <span className="mt-0.5 text-[15px] font-semibold leading-tight tabular-nums">
+                            {getFormattedCurrencyInt(totalChequesHeld, {
+                              withoutCurrency: true,
+                            })}
+                          </span>
+                        </div>
+                        <div className="flex min-w-0 flex-col rounded-lg border bg-card/80 px-2.5 py-1.5">
+                          <span className="text-[10px] font-semibold leading-tight tracking-normal text-muted-foreground">
+                            Net after cheques
+                          </span>
+                          <span className="mt-0.5 text-[15px] font-semibold leading-tight tabular-nums">
+                            {getFormattedCurrencyInt(
+                              totalOutstanding - totalChequesHeld,
+                              { withoutCurrency: true },
+                            )}
+                          </span>
+                        </div>
+                      </>
+                    ) : null}
                   </div>
-                  {includeCheques ? (
-                    <>
-                      <div className="flex min-w-0 flex-col rounded-lg border bg-card/80 px-2.5 py-1.5">
-                        <span className="text-[10px] font-semibold leading-tight tracking-normal text-muted-foreground">
-                          Cheques held
-                        </span>
-                        <span className="mt-0.5 text-[15px] font-semibold leading-tight tabular-nums">
-                          {getFormattedCurrencyInt(totalChequesHeld, {
-                            withoutCurrency: true,
-                          })}
-                        </span>
-                      </div>
-                      <div className="flex min-w-0 flex-col rounded-lg border bg-card/80 px-2.5 py-1.5">
-                        <span className="text-[10px] font-semibold leading-tight tracking-normal text-muted-foreground">
-                          Net after cheques
-                        </span>
-                        <span className="mt-0.5 text-[15px] font-semibold leading-tight tabular-nums">
-                          {getFormattedCurrencyInt(
-                            totalOutstanding - totalChequesHeld,
-                            { withoutCurrency: true },
-                          )}
-                        </span>
-                      </div>
-                    </>
-                  ) : null}
-                </div>
-              )}
+                )}
 
-              <div className="flex shrink-0 items-center gap-1.5">
-                <Button
-                  variant="outline"
-                  size="icon"
-                  onClick={refreshData}
-                  title="Refresh Data"
-                  disabled={isLoading}
-                >
-                  <RefreshCw
-                    className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`}
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    onClick={refreshData}
+                    title="Refresh Data"
+                    disabled={isLoading}
+                  >
+                    <RefreshCw
+                      className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`}
+                    />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    onClick={handleExportExcel}
+                    title="Export Bills Aging"
+                    disabled={canExport === false}
+                  >
+                    <Download className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    onClick={handlePrint}
+                    title="Print Bills Aging"
+                  >
+                    <Printer className="h-4 w-4" />
+                  </Button>
+                  <ReportColumnsMenu
+                    columns={billsAgingColumnSpecs}
+                    included={columnVisibility.included}
+                    onToggle={columnVisibility.toggle}
+                    onToggleAll={columnVisibility.toggleAll}
                   />
-                </Button>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  onClick={handleExportExcel}
-                  title="Export Bills Aging"
-                  disabled={canExport === false}
-                >
-                  <Download className="h-4 w-4" />
-                </Button>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  onClick={handlePrint}
-                  title="Print Bills Aging"
-                >
-                  <Printer className="h-4 w-4" />
-                </Button>
-                <ReportColumnsMenu
-                  columns={billsAgingColumnSpecs}
-                  included={columnVisibility.included}
-                  onToggle={columnVisibility.toggle}
-                  onToggleAll={columnVisibility.toggleAll}
-                />
-              </div>
+                </div>
 
-              {/* The Filters button travels with the title: both are about
+                {/* The Filters button travels with the title: both are about
                   what the report shows. On a phone it opens the sheet
                   below; on a wide screen it opens the popover. */}
-              <div className="sm:hidden">
-                <Sheet
-                  open={mobileFiltersOpen}
-                  onOpenChange={setMobileFiltersOpen}
-                >
-                  <SheetTrigger asChild>
-                    <Button variant="outline" className="gap-2">
+                <div className="sm:hidden">
+                  <Sheet
+                    open={mobileFiltersOpen}
+                    onOpenChange={setMobileFiltersOpen}
+                  >
+                    <SheetTrigger asChild>
+                      <Button variant="outline" className="gap-2">
+                        <SlidersHorizontal className="h-4 w-4" />
+                        Filters
+                        {activeFilterCount > 0 ? (
+                          <span className="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground">
+                            {activeFilterCount}
+                          </span>
+                        ) : null}
+                      </Button>
+                    </SheetTrigger>
+                  </Sheet>
+                </div>
+                {/* On a phone the sheet below carries every control, so
+                    this button is hidden there — two "Filters" buttons
+                    on one screen is a trap. */}
+                <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      variant={hasActiveFilters ? 'secondary' : 'outline'}
+                      className="hidden gap-2 sm:inline-flex"
+                      aria-expanded={filtersOpen}
+                      title="Filters"
+                    >
                       <SlidersHorizontal className="h-4 w-4" />
                       Filters
-                      {activeFilterCount > 0 ? (
+                      {activeFilterCount > 0 && (
                         <span className="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground">
                           {activeFilterCount}
                         </span>
-                      ) : null}
+                      )}
                     </Button>
-                  </SheetTrigger>
-                </Sheet>
-              </div>
-              {/* On a phone the sheet below carries every control, so
-                    this button is hidden there — two "Filters" buttons
-                    on one screen is a trap. */}
-              <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
-                <PopoverTrigger asChild>
-                  <Button
-                    variant={hasActiveFilters ? 'secondary' : 'outline'}
-                    className="hidden gap-2 sm:inline-flex"
-                    aria-expanded={filtersOpen}
-                    title="Filters"
-                  >
-                    <SlidersHorizontal className="h-4 w-4" />
-                    Filters
-                    {activeFilterCount > 0 && (
-                      <span className="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground">
-                        {activeFilterCount}
-                      </span>
-                    )}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent align="end" className="w-60">
-                  <div className="flex flex-col gap-3 py-1">
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <Checkbox
-                        id="toggle-hide-all"
-                        checked={hideAllFilters}
-                        onCheckedChange={(v) => {
-                          const next = Boolean(v);
-                          setHideAllFilters(next);
-                          setHideStatus(next);
-                          setHideZeroRows(next);
-                          setHideNonPositiveOutstanding(next);
-                        }}
-                      />
-                      <Label
-                        htmlFor="toggle-hide-all"
-                        className="font-medium cursor-pointer"
-                      >
-                        Hide all
-                      </Label>
-                    </div>
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <Checkbox
-                        id="toggle-include-cheques"
-                        checked={includeCheques}
-                        onCheckedChange={(v) => {
-                          const next = Boolean(v);
-                          setIncludeCheques(next);
-                          saveIncludeCheques('billsAging', next);
-                        }}
-                      />
-                      <Label
-                        htmlFor="toggle-include-cheques"
-                        className="cursor-pointer"
-                      >
-                        Include cheques
-                      </Label>
-                    </div>
-                    <Separator />
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <Checkbox
-                        id="toggle-hide-status"
-                        checked={hideStatus}
-                        onCheckedChange={(v) => {
-                          const next = Boolean(v);
-                          const nextHideAllFilters =
-                            next && hideZeroRows && hideNonPositiveOutstanding;
-                          setHideStatus(next);
-                          setHideAllFilters(nextHideAllFilters);
-                        }}
-                      />
-                      <Label
-                        htmlFor="toggle-hide-status"
-                        className="cursor-pointer"
-                      >
-                        Hide status
-                      </Label>
-                    </div>
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <Checkbox
-                        id="toggle-hide-zero"
-                        checked={hideZeroRows}
-                        onCheckedChange={(v) => {
-                          const next = Boolean(v);
-                          const nextHideAllFilters =
-                            hideStatus && next && hideNonPositiveOutstanding;
-                          setHideZeroRows(next);
-                          setHideAllFilters(nextHideAllFilters);
-                        }}
-                      />
-                      <Label
-                        htmlFor="toggle-hide-zero"
-                        className="cursor-pointer"
-                      >
-                        Hide settled bills
-                      </Label>
-                    </div>
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <Checkbox
-                        id="toggle-hide-negative"
-                        checked={hideNonPositiveOutstanding}
-                        onCheckedChange={(v) => {
-                          const next = Boolean(v);
-                          const nextHideAllFilters =
-                            hideStatus && hideZeroRows && next;
-                          setHideNonPositiveOutstanding(next);
-                          setHideAllFilters(nextHideAllFilters);
-                        }}
-                      />
-                      <Label
-                        htmlFor="toggle-hide-negative"
-                        className="cursor-pointer"
-                      >
-                        Hide settled accounts
-                      </Label>
-                    </div>
-                  </div>
-                </PopoverContent>
-              </Popover>
-            </div>
-          </div>
-
-          {/* Row 3: the filter controls, inline on a wide screen. On a
-              phone they live in the Filters sheet instead — a row of
-              seven controls each took a full row and pushed the report's
-              own content below the fold. */}
-          <div className="hidden pt-1 sm:flex sm:flex-wrap sm:items-center sm:gap-1">
-            <VirtualMultiSelect
-              options={customerOptions}
-              value={selectedCustomerIds}
-              onChange={(ids) =>
-                handleCustomerFilterChange(ids.map((id) => Number(id)))
-              }
-              placeholder="All customers"
-              searchPlaceholder="Search customers..."
-              searchFields={
-                isAllParties ? ['name', 'code', 'headName'] : undefined
-              }
-              renderSelectItem={isAllParties ? renderPartyOption : undefined}
-              disabled={!customerOptions.length}
-            />
-            <Select value={selectedHead} onValueChange={handleHeadChange}>
-              <SelectTrigger className="w-full sm:w-[170px]">
-                <SelectValue placeholder="Select head" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL_PARTIES_HEAD}>
-                  {ALL_PARTIES_HEAD}
-                </SelectItem>
-                {charts.map((chart) => (
-                  <SelectItem key={chart.id} value={chart.name}>
-                    {chart.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
-              value={familyMode ? 'all' : accountTypeFilter}
-              onValueChange={setAccountTypeFilter}
-            >
-              <SelectTrigger
-                className="w-full sm:w-[155px]"
-                disabled={familyMode}
-              >
-                <SelectValue placeholder="All Types" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Types</SelectItem>
-                <SelectItem value="main">Base</SelectItem>
-                {itemTypes.map((type) => (
-                  <SelectItem key={type.id} value={type.name}>
-                    Type {type.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <div className="flex items-center gap-1">
-              <Select value={agePreset} onValueChange={setAgePreset}>
-                <SelectTrigger className="w-full sm:w-[135px]">
-                  <SelectValue placeholder="Overdue Age" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Overdue</SelectItem>
-                  <SelectItem value="30">&gt; 30 Days</SelectItem>
-                  <SelectItem value="45">&gt; 45 Days</SelectItem>
-                  <SelectItem value="60">&gt; 60 Days (2M)</SelectItem>
-                  <SelectItem value="90">&gt; 90 Days (3M)</SelectItem>
-                  <SelectItem value="180">&gt; 180 Days (6M)</SelectItem>
-                  <SelectItem value="365">&gt; 1 Year</SelectItem>
-                  <SelectItem value="custom">Custom Days</SelectItem>
-                </SelectContent>
-              </Select>
-              {agePreset === 'custom' && (
-                <input
-                  type="number"
-                  min="1"
-                  placeholder="Days"
-                  value={customDays}
-                  onChange={(e) => setCustomDays(e.target.value)}
-                  className="w-16 h-9 px-2 text-xs border rounded-md bg-background focus:outline-none focus:ring-1 focus:ring-ring"
-                />
-              )}
-            </div>
-            <div className="flex items-center gap-1">
-              <Select value={discountPreset} onValueChange={setDiscountPreset}>
-                <SelectTrigger className="w-full sm:w-[130px]">
-                  <SelectValue placeholder="Discount %" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Discounts</SelectItem>
-                  <SelectItem value="15">≥ 15%</SelectItem>
-                  <SelectItem value="20">≥ 20%</SelectItem>
-                  <SelectItem value="22">≥ 22%</SelectItem>
-                  <SelectItem value="25">≥ 25%</SelectItem>
-                  <SelectItem value="28">≥ 28%</SelectItem>
-                  <SelectItem value="30">≥ 30%</SelectItem>
-                  <SelectItem value="custom">Custom %</SelectItem>
-                </SelectContent>
-              </Select>
-              {discountPreset === 'custom' && (
-                <input
-                  type="number"
-                  min="0"
-                  max="100"
-                  placeholder="Min %"
-                  value={customDiscount}
-                  onChange={(e) => setCustomDiscount(e.target.value)}
-                  className="w-16 h-9 px-2 text-xs border rounded-md bg-background focus:outline-none focus:ring-1 focus:ring-ring"
-                />
-              )}
-            </div>
-            <Select value={sortBy} onValueChange={setSortBy}>
-              <SelectTrigger className="w-full sm:w-[155px]">
-                <SelectValue placeholder="Sort By" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="code">Code (Default)</SelectItem>
-                <SelectItem value="due_desc">Due: Highest First</SelectItem>
-                <SelectItem value="due_asc">Due: Lowest First</SelectItem>
-                <SelectItem value="overdue_desc">
-                  Overdue: Oldest First
-                </SelectItem>
-                <SelectItem value="discount_desc">
-                  Discount: Highest First
-                </SelectItem>
-                <SelectItem value="name_asc">Name (A–Z)</SelectItem>
-                <SelectItem value="city_asc">City (A–Z)</SelectItem>
-              </SelectContent>
-            </Select>
-            <DateRangePickerWithPresets
-              initialRange={{ from: startDate, to: selectedDate }}
-              $onSelect={(range?: DateRange) => {
-                if (range?.from) handleStartDateChange(range.from);
-                if (range?.to) handleDateChange(range.to);
-              }}
-            />
-          </div>
-
-          {/* The same controls, in a sheet, for a phone. The trigger
-              lives in the title's row (see the Sheet below). */}
-          <div className="sm:hidden print:hidden">
-            <Sheet open={mobileFiltersOpen} onOpenChange={setMobileFiltersOpen}>
-              <SheetContent
-                side="bottom"
-                className="max-h-[85dvh] overflow-y-auto"
-              >
-                <SheetHeader>
-                  <SheetTitle>Filters</SheetTitle>
-                </SheetHeader>
-                <div className="flex flex-col gap-3 pb-6">
-                  <div className="rounded-lg border p-3">
-                    <p className="mb-2 text-sm font-medium">Show</p>
-                    <div className="flex flex-col gap-2">
-                      {/* The same four switches as the desktop popover,
-                          with the same labels — an earlier version of
-                          this sheet had three of them under different
-                          names, so "Hide settled accounts" was simply
-                          missing. */}
+                  </PopoverTrigger>
+                  <PopoverContent align="end" className="w-60">
+                    <div className="flex flex-col gap-3 py-1">
                       <div className="flex items-center gap-2 text-sm text-muted-foreground">
                         <Checkbox
-                          id="toggle-hide-all-mobile"
+                          id="toggle-hide-all"
                           checked={hideAllFilters}
                           onCheckedChange={(v) => {
                             const next = Boolean(v);
@@ -1310,15 +1012,15 @@ const BillsAgingPage = () => {
                           }}
                         />
                         <Label
-                          htmlFor="toggle-hide-all-mobile"
-                          className="cursor-pointer"
+                          htmlFor="toggle-hide-all"
+                          className="font-medium cursor-pointer"
                         >
                           Hide all
                         </Label>
                       </div>
                       <div className="flex items-center gap-2 text-sm text-muted-foreground">
                         <Checkbox
-                          id="toggle-include-cheques-mobile"
+                          id="toggle-include-cheques"
                           checked={includeCheques}
                           onCheckedChange={(v) => {
                             const next = Boolean(v);
@@ -1327,15 +1029,16 @@ const BillsAgingPage = () => {
                           }}
                         />
                         <Label
-                          htmlFor="toggle-include-cheques-mobile"
+                          htmlFor="toggle-include-cheques"
                           className="cursor-pointer"
                         >
                           Include cheques
                         </Label>
                       </div>
+                      <Separator />
                       <div className="flex items-center gap-2 text-sm text-muted-foreground">
                         <Checkbox
-                          id="toggle-hide-status-mobile"
+                          id="toggle-hide-status"
                           checked={hideStatus}
                           onCheckedChange={(v) => {
                             const next = Boolean(v);
@@ -1348,7 +1051,7 @@ const BillsAgingPage = () => {
                           }}
                         />
                         <Label
-                          htmlFor="toggle-hide-status-mobile"
+                          htmlFor="toggle-hide-status"
                           className="cursor-pointer"
                         >
                           Hide status
@@ -1356,7 +1059,7 @@ const BillsAgingPage = () => {
                       </div>
                       <div className="flex items-center gap-2 text-sm text-muted-foreground">
                         <Checkbox
-                          id="toggle-hide-zero-mobile"
+                          id="toggle-hide-zero"
                           checked={hideZeroRows}
                           onCheckedChange={(v) => {
                             const next = Boolean(v);
@@ -1367,7 +1070,7 @@ const BillsAgingPage = () => {
                           }}
                         />
                         <Label
-                          htmlFor="toggle-hide-zero-mobile"
+                          htmlFor="toggle-hide-zero"
                           className="cursor-pointer"
                         >
                           Hide settled bills
@@ -1375,7 +1078,7 @@ const BillsAgingPage = () => {
                       </div>
                       <div className="flex items-center gap-2 text-sm text-muted-foreground">
                         <Checkbox
-                          id="toggle-hide-negative-mobile"
+                          id="toggle-hide-negative"
                           checked={hideNonPositiveOutstanding}
                           onCheckedChange={(v) => {
                             const next = Boolean(v);
@@ -1386,183 +1089,470 @@ const BillsAgingPage = () => {
                           }}
                         />
                         <Label
-                          htmlFor="toggle-hide-negative-mobile"
+                          htmlFor="toggle-hide-negative"
                           className="cursor-pointer"
                         >
                           Hide settled accounts
                         </Label>
                       </div>
                     </div>
-                  </div>
-                  <VirtualMultiSelect
-                    options={customerOptions}
-                    value={selectedCustomerIds}
-                    onChange={(ids) =>
-                      handleCustomerFilterChange(ids.map((id) => Number(id)))
-                    }
-                    placeholder="All customers"
-                    searchPlaceholder="Search customers..."
-                    searchFields={
-                      isAllParties ? ['name', 'code', 'headName'] : undefined
-                    }
-                    renderSelectItem={
-                      isAllParties ? renderPartyOption : undefined
-                    }
-                    disabled={!customerOptions.length}
-                  />
-                  <Select value={selectedHead} onValueChange={handleHeadChange}>
-                    <SelectTrigger className="w-full sm:w-[170px]">
-                      <SelectValue placeholder="Select head" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={ALL_PARTIES_HEAD}>
-                        {ALL_PARTIES_HEAD}
-                      </SelectItem>
-                      {charts.map((chart) => (
-                        <SelectItem key={chart.id} value={chart.name}>
-                          {chart.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Select
-                    value={familyMode ? 'all' : accountTypeFilter}
-                    onValueChange={setAccountTypeFilter}
-                  >
-                    <SelectTrigger
-                      className="w-full sm:w-[155px]"
-                      disabled={familyMode}
-                    >
-                      <SelectValue placeholder="All Types" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Types</SelectItem>
-                      <SelectItem value="main">Base</SelectItem>
-                      {itemTypes.map((type) => (
-                        <SelectItem key={type.id} value={type.name}>
-                          Type {type.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <div className="flex items-center gap-1">
-                    <Select value={agePreset} onValueChange={setAgePreset}>
-                      <SelectTrigger className="w-full sm:w-[135px]">
-                        <SelectValue placeholder="Overdue Age" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all">All Overdue</SelectItem>
-                        <SelectItem value="30">&gt; 30 Days</SelectItem>
-                        <SelectItem value="45">&gt; 45 Days</SelectItem>
-                        <SelectItem value="60">&gt; 60 Days (2M)</SelectItem>
-                        <SelectItem value="90">&gt; 90 Days (3M)</SelectItem>
-                        <SelectItem value="180">&gt; 180 Days (6M)</SelectItem>
-                        <SelectItem value="365">&gt; 1 Year</SelectItem>
-                        <SelectItem value="custom">Custom Days</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    {agePreset === 'custom' && (
-                      <input
-                        type="number"
-                        min="1"
-                        placeholder="Days"
-                        value={customDays}
-                        onChange={(e) => setCustomDays(e.target.value)}
-                        className="w-16 h-9 px-2 text-xs border rounded-md bg-background focus:outline-none focus:ring-1 focus:ring-ring"
-                      />
-                    )}
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <Select
-                      value={discountPreset}
-                      onValueChange={setDiscountPreset}
-                    >
-                      <SelectTrigger className="w-full sm:w-[130px]">
-                        <SelectValue placeholder="Discount %" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all">All Discounts</SelectItem>
-                        <SelectItem value="15">≥ 15%</SelectItem>
-                        <SelectItem value="20">≥ 20%</SelectItem>
-                        <SelectItem value="22">≥ 22%</SelectItem>
-                        <SelectItem value="25">≥ 25%</SelectItem>
-                        <SelectItem value="28">≥ 28%</SelectItem>
-                        <SelectItem value="30">≥ 30%</SelectItem>
-                        <SelectItem value="custom">Custom %</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    {discountPreset === 'custom' && (
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        placeholder="Min %"
-                        value={customDiscount}
-                        onChange={(e) => setCustomDiscount(e.target.value)}
-                        className="w-16 h-9 px-2 text-xs border rounded-md bg-background focus:outline-none focus:ring-1 focus:ring-ring"
-                      />
-                    )}
-                  </div>
-                  <Select value={sortBy} onValueChange={setSortBy}>
-                    <SelectTrigger className="w-full sm:w-[155px]">
-                      <SelectValue placeholder="Sort By" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="code">Code (Default)</SelectItem>
-                      <SelectItem value="due_desc">
-                        Due: Highest First
-                      </SelectItem>
-                      <SelectItem value="due_asc">Due: Lowest First</SelectItem>
-                      <SelectItem value="overdue_desc">
-                        Overdue: Oldest First
-                      </SelectItem>
-                      <SelectItem value="discount_desc">
-                        Discount: Highest First
-                      </SelectItem>
-                      <SelectItem value="name_asc">Name (A–Z)</SelectItem>
-                      <SelectItem value="city_asc">City (A–Z)</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <DateRangePickerWithPresets
-                    initialRange={{ from: startDate, to: selectedDate }}
-                    $onSelect={(range?: DateRange) => {
-                      if (range?.from) handleStartDateChange(range.from);
-                      if (range?.to) handleDateChange(range.to);
-                    }}
-                  />
-                </div>
-              </SheetContent>
-            </Sheet>
-          </div>
-
-          {/* Row 3: Agent Subtotals Chips (under All Parties) */}
-          {!isLoading && isAllParties && headSubtotals.length > 1 && (
-            <div className="print:hidden flex flex-wrap items-center gap-1.5 pt-1">
-              <span className="text-muted-foreground text-xs font-semibold tracking-normal mr-1">
-                {labels.byHead}:
-              </span>
-              {headSubtotals.map(([head, amount]) => (
-                <div
-                  key={head}
-                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-muted/60 border border-border/60 text-xs"
-                >
-                  <span className="text-muted-foreground font-medium">
-                    {localizedLabel(
-                      language,
-                      head,
-                      charts.find((chart) => chart.name === head)?.nameUrdu,
-                    )}
-                    :
-                  </span>
-                  <span className="font-semibold font-mono text-foreground">
-                    {getFormattedCurrencyInt(amount, {
-                      withoutCurrency: true,
-                    })}
-                  </span>
-                </div>
-              ))}
+                  </PopoverContent>
+                </Popover>
+              </div>
             </div>
-          )}
+
+            {/* Row 3: the filter controls, inline on a wide screen. On a
+              phone they live in the Filters sheet instead — a row of
+              seven controls each took a full row and pushed the report's
+              own content below the fold. */}
+            <div className="hidden pt-1 sm:flex sm:flex-wrap sm:items-center sm:gap-1">
+              <VirtualMultiSelect
+                options={customerOptions}
+                value={selectedCustomerIds}
+                onChange={(ids) =>
+                  handleCustomerFilterChange(ids.map((id) => Number(id)))
+                }
+                placeholder="All customers"
+                searchPlaceholder="Search customers..."
+                searchFields={
+                  isAllParties ? ['name', 'code', 'headName'] : undefined
+                }
+                renderSelectItem={isAllParties ? renderPartyOption : undefined}
+                disabled={!customerOptions.length}
+              />
+              <Select value={selectedHead} onValueChange={handleHeadChange}>
+                <SelectTrigger className="w-full sm:w-[170px]">
+                  <SelectValue placeholder="Select head" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL_PARTIES_HEAD}>
+                    {ALL_PARTIES_HEAD}
+                  </SelectItem>
+                  {charts.map((chart) => (
+                    <SelectItem key={chart.id} value={chart.name}>
+                      {chart.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select
+                value={familyMode ? 'all' : accountTypeFilter}
+                onValueChange={setAccountTypeFilter}
+              >
+                <SelectTrigger
+                  className="w-full sm:w-[155px]"
+                  disabled={familyMode}
+                >
+                  <SelectValue placeholder="All Types" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Types</SelectItem>
+                  <SelectItem value="main">Base</SelectItem>
+                  {itemTypes.map((type) => (
+                    <SelectItem key={type.id} value={type.name}>
+                      Type {type.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <div className="flex items-center gap-1">
+                <Select value={agePreset} onValueChange={setAgePreset}>
+                  <SelectTrigger className="w-full sm:w-[135px]">
+                    <SelectValue placeholder="Overdue Age" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Overdue</SelectItem>
+                    <SelectItem value="30">&gt; 30 Days</SelectItem>
+                    <SelectItem value="45">&gt; 45 Days</SelectItem>
+                    <SelectItem value="60">&gt; 60 Days (2M)</SelectItem>
+                    <SelectItem value="90">&gt; 90 Days (3M)</SelectItem>
+                    <SelectItem value="180">&gt; 180 Days (6M)</SelectItem>
+                    <SelectItem value="365">&gt; 1 Year</SelectItem>
+                    <SelectItem value="custom">Custom Days</SelectItem>
+                  </SelectContent>
+                </Select>
+                {agePreset === 'custom' && (
+                  <input
+                    type="number"
+                    min="1"
+                    placeholder="Days"
+                    value={customDays}
+                    onChange={(e) => setCustomDays(e.target.value)}
+                    className="w-16 h-9 px-2 text-xs border rounded-md bg-background focus:outline-none focus:ring-1 focus:ring-ring"
+                  />
+                )}
+              </div>
+              <div className="flex items-center gap-1">
+                <Select
+                  value={discountPreset}
+                  onValueChange={setDiscountPreset}
+                >
+                  <SelectTrigger className="w-full sm:w-[130px]">
+                    <SelectValue placeholder="Discount %" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Discounts</SelectItem>
+                    <SelectItem value="15">≥ 15%</SelectItem>
+                    <SelectItem value="20">≥ 20%</SelectItem>
+                    <SelectItem value="22">≥ 22%</SelectItem>
+                    <SelectItem value="25">≥ 25%</SelectItem>
+                    <SelectItem value="28">≥ 28%</SelectItem>
+                    <SelectItem value="30">≥ 30%</SelectItem>
+                    <SelectItem value="custom">Custom %</SelectItem>
+                  </SelectContent>
+                </Select>
+                {discountPreset === 'custom' && (
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    placeholder="Min %"
+                    value={customDiscount}
+                    onChange={(e) => setCustomDiscount(e.target.value)}
+                    className="w-16 h-9 px-2 text-xs border rounded-md bg-background focus:outline-none focus:ring-1 focus:ring-ring"
+                  />
+                )}
+              </div>
+              <Select value={sortBy} onValueChange={setSortBy}>
+                <SelectTrigger className="w-full sm:w-[155px]">
+                  <SelectValue placeholder="Sort By" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="code">Code (Default)</SelectItem>
+                  <SelectItem value="due_desc">Due: Highest First</SelectItem>
+                  <SelectItem value="due_asc">Due: Lowest First</SelectItem>
+                  <SelectItem value="overdue_desc">
+                    Overdue: Oldest First
+                  </SelectItem>
+                  <SelectItem value="discount_desc">
+                    Discount: Highest First
+                  </SelectItem>
+                  <SelectItem value="name_asc">Name (A–Z)</SelectItem>
+                  <SelectItem value="city_asc">City (A–Z)</SelectItem>
+                </SelectContent>
+              </Select>
+              <DateRangePickerWithPresets
+                initialRange={{ from: startDate, to: selectedDate }}
+                $onSelect={(range?: DateRange) => {
+                  if (range?.from) handleStartDateChange(range.from);
+                  if (range?.to) handleDateChange(range.to);
+                }}
+              />
+            </div>
+
+            {/* The same controls, in a sheet, for a phone. The trigger
+              lives in the title's row (see the Sheet below). */}
+            <div className="sm:hidden print:hidden">
+              <Sheet
+                open={mobileFiltersOpen}
+                onOpenChange={setMobileFiltersOpen}
+              >
+                <SheetContent
+                  side="bottom"
+                  className="max-h-[85dvh] overflow-y-auto"
+                >
+                  <SheetHeader>
+                    <SheetTitle>Filters</SheetTitle>
+                  </SheetHeader>
+                  <div className="flex flex-col gap-3 pb-6">
+                    <div className="rounded-lg border p-3">
+                      <p className="mb-2 text-sm font-medium">Show</p>
+                      <div className="flex flex-col gap-2">
+                        {/* The same four switches as the desktop popover,
+                          with the same labels — an earlier version of
+                          this sheet had three of them under different
+                          names, so "Hide settled accounts" was simply
+                          missing. */}
+                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                          <Checkbox
+                            id="toggle-hide-all-mobile"
+                            checked={hideAllFilters}
+                            onCheckedChange={(v) => {
+                              const next = Boolean(v);
+                              setHideAllFilters(next);
+                              setHideStatus(next);
+                              setHideZeroRows(next);
+                              setHideNonPositiveOutstanding(next);
+                            }}
+                          />
+                          <Label
+                            htmlFor="toggle-hide-all-mobile"
+                            className="cursor-pointer"
+                          >
+                            Hide all
+                          </Label>
+                        </div>
+                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                          <Checkbox
+                            id="toggle-include-cheques-mobile"
+                            checked={includeCheques}
+                            onCheckedChange={(v) => {
+                              const next = Boolean(v);
+                              setIncludeCheques(next);
+                              saveIncludeCheques('billsAging', next);
+                            }}
+                          />
+                          <Label
+                            htmlFor="toggle-include-cheques-mobile"
+                            className="cursor-pointer"
+                          >
+                            Include cheques
+                          </Label>
+                        </div>
+                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                          <Checkbox
+                            id="toggle-hide-status-mobile"
+                            checked={hideStatus}
+                            onCheckedChange={(v) => {
+                              const next = Boolean(v);
+                              const nextHideAllFilters =
+                                next &&
+                                hideZeroRows &&
+                                hideNonPositiveOutstanding;
+                              setHideStatus(next);
+                              setHideAllFilters(nextHideAllFilters);
+                            }}
+                          />
+                          <Label
+                            htmlFor="toggle-hide-status-mobile"
+                            className="cursor-pointer"
+                          >
+                            Hide status
+                          </Label>
+                        </div>
+                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                          <Checkbox
+                            id="toggle-hide-zero-mobile"
+                            checked={hideZeroRows}
+                            onCheckedChange={(v) => {
+                              const next = Boolean(v);
+                              const nextHideAllFilters =
+                                hideStatus &&
+                                next &&
+                                hideNonPositiveOutstanding;
+                              setHideZeroRows(next);
+                              setHideAllFilters(nextHideAllFilters);
+                            }}
+                          />
+                          <Label
+                            htmlFor="toggle-hide-zero-mobile"
+                            className="cursor-pointer"
+                          >
+                            Hide settled bills
+                          </Label>
+                        </div>
+                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                          <Checkbox
+                            id="toggle-hide-negative-mobile"
+                            checked={hideNonPositiveOutstanding}
+                            onCheckedChange={(v) => {
+                              const next = Boolean(v);
+                              const nextHideAllFilters =
+                                hideStatus && hideZeroRows && next;
+                              setHideNonPositiveOutstanding(next);
+                              setHideAllFilters(nextHideAllFilters);
+                            }}
+                          />
+                          <Label
+                            htmlFor="toggle-hide-negative-mobile"
+                            className="cursor-pointer"
+                          >
+                            Hide settled accounts
+                          </Label>
+                        </div>
+                      </div>
+                    </div>
+                    <VirtualMultiSelect
+                      options={customerOptions}
+                      value={selectedCustomerIds}
+                      onChange={(ids) =>
+                        handleCustomerFilterChange(ids.map((id) => Number(id)))
+                      }
+                      placeholder="All customers"
+                      searchPlaceholder="Search customers..."
+                      searchFields={
+                        isAllParties ? ['name', 'code', 'headName'] : undefined
+                      }
+                      renderSelectItem={
+                        isAllParties ? renderPartyOption : undefined
+                      }
+                      disabled={!customerOptions.length}
+                    />
+                    <Select
+                      value={selectedHead}
+                      onValueChange={handleHeadChange}
+                    >
+                      <SelectTrigger className="w-full sm:w-[170px]">
+                        <SelectValue placeholder="Select head" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={ALL_PARTIES_HEAD}>
+                          {ALL_PARTIES_HEAD}
+                        </SelectItem>
+                        {charts.map((chart) => (
+                          <SelectItem key={chart.id} value={chart.name}>
+                            {chart.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Select
+                      value={familyMode ? 'all' : accountTypeFilter}
+                      onValueChange={setAccountTypeFilter}
+                    >
+                      <SelectTrigger
+                        className="w-full sm:w-[155px]"
+                        disabled={familyMode}
+                      >
+                        <SelectValue placeholder="All Types" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All Types</SelectItem>
+                        <SelectItem value="main">Base</SelectItem>
+                        {itemTypes.map((type) => (
+                          <SelectItem key={type.id} value={type.name}>
+                            Type {type.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <div className="flex items-center gap-1">
+                      <Select value={agePreset} onValueChange={setAgePreset}>
+                        <SelectTrigger className="w-full sm:w-[135px]">
+                          <SelectValue placeholder="Overdue Age" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">All Overdue</SelectItem>
+                          <SelectItem value="30">&gt; 30 Days</SelectItem>
+                          <SelectItem value="45">&gt; 45 Days</SelectItem>
+                          <SelectItem value="60">&gt; 60 Days (2M)</SelectItem>
+                          <SelectItem value="90">&gt; 90 Days (3M)</SelectItem>
+                          <SelectItem value="180">
+                            &gt; 180 Days (6M)
+                          </SelectItem>
+                          <SelectItem value="365">&gt; 1 Year</SelectItem>
+                          <SelectItem value="custom">Custom Days</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      {agePreset === 'custom' && (
+                        <input
+                          type="number"
+                          min="1"
+                          placeholder="Days"
+                          value={customDays}
+                          onChange={(e) => setCustomDays(e.target.value)}
+                          className="w-16 h-9 px-2 text-xs border rounded-md bg-background focus:outline-none focus:ring-1 focus:ring-ring"
+                        />
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <Select
+                        value={discountPreset}
+                        onValueChange={setDiscountPreset}
+                      >
+                        <SelectTrigger className="w-full sm:w-[130px]">
+                          <SelectValue placeholder="Discount %" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">All Discounts</SelectItem>
+                          <SelectItem value="15">≥ 15%</SelectItem>
+                          <SelectItem value="20">≥ 20%</SelectItem>
+                          <SelectItem value="22">≥ 22%</SelectItem>
+                          <SelectItem value="25">≥ 25%</SelectItem>
+                          <SelectItem value="28">≥ 28%</SelectItem>
+                          <SelectItem value="30">≥ 30%</SelectItem>
+                          <SelectItem value="custom">Custom %</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      {discountPreset === 'custom' && (
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          placeholder="Min %"
+                          value={customDiscount}
+                          onChange={(e) => setCustomDiscount(e.target.value)}
+                          className="w-16 h-9 px-2 text-xs border rounded-md bg-background focus:outline-none focus:ring-1 focus:ring-ring"
+                        />
+                      )}
+                    </div>
+                    <Select value={sortBy} onValueChange={setSortBy}>
+                      <SelectTrigger className="w-full sm:w-[155px]">
+                        <SelectValue placeholder="Sort By" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="code">Code (Default)</SelectItem>
+                        <SelectItem value="due_desc">
+                          Due: Highest First
+                        </SelectItem>
+                        <SelectItem value="due_asc">
+                          Due: Lowest First
+                        </SelectItem>
+                        <SelectItem value="overdue_desc">
+                          Overdue: Oldest First
+                        </SelectItem>
+                        <SelectItem value="discount_desc">
+                          Discount: Highest First
+                        </SelectItem>
+                        <SelectItem value="name_asc">Name (A–Z)</SelectItem>
+                        <SelectItem value="city_asc">City (A–Z)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <DateRangePickerWithPresets
+                      initialRange={{ from: startDate, to: selectedDate }}
+                      $onSelect={(range?: DateRange) => {
+                        if (range?.from) handleStartDateChange(range.from);
+                        if (range?.to) handleDateChange(range.to);
+                      }}
+                    />
+                  </div>
+                </SheetContent>
+              </Sheet>
+            </div>
+
+            {/* Row 3: Agent Subtotals Chips (under All Parties) */}
+            {!isLoading && isAllParties && headSubtotals.length > 1 && (
+              <div className="print:hidden flex flex-wrap items-center gap-1.5 pt-1">
+                <span className="text-muted-foreground text-xs font-semibold tracking-normal mr-1">
+                  {labels.byHead}:
+                </span>
+                {headSubtotals.map(([head, amount]) => (
+                  <div
+                    key={head}
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-muted/60 border border-border/60 text-xs"
+                  >
+                    <span className="text-muted-foreground font-medium">
+                      {localizedLabel(
+                        language,
+                        head,
+                        charts.find((chart) => chart.name === head)?.nameUrdu,
+                      )}
+                      :
+                    </span>
+                    <span className="font-semibold font-mono text-foreground">
+                      {getFormattedCurrencyInt(amount, {
+                        withoutCurrency: true,
+                      })}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <FamilyModeTabs
+              familyMode={familyMode}
+              onFamilyModeChange={changeFamilyMode}
+              label="Bills aging mode"
+            />
+            {/* language sits on the mode row so the title row can hold filters */}
+            <div className="ml-auto pb-1.5">
+              <ReportLanguageToggle
+                language={language}
+                onChange={handleLanguageChange}
+              />
+            </div>
+          </div>
         </div>
       }
     >
@@ -1588,34 +1578,38 @@ const BillsAgingPage = () => {
 
       {}
       {isLoading ? (
-        <LoadingState variant="skeleton" />
+        <FamilyModePanel className="p-3">
+          <LoadingState variant="skeleton" />
+        </FamilyModePanel>
       ) : visibleAccounts.length === 0 ? (
-        <EmptyState
-          message={
-            infoMessage
-              ? language === 'ur'
-                ? `${labels.noEntriesFor} ${
-                    isAllParties
-                      ? labels.allParties
-                      : localizedLabel(
-                          language,
-                          selectedHead,
-                          charts.find((chart) => chart.name === selectedHead)
-                            ?.nameUrdu,
-                        )
-                  } ${labels.duringPeriod} ${formatLocalizedDisplayDate(
-                    startDate,
-                    language,
-                  )} ${labels.to} ${formatLocalizedDisplayDate(
-                    selectedDate,
-                    language,
-                  )}`
-                : infoMessage
-              : isAllParties
-              ? labels.noAccountsForCustomers
-              : labels.noAccountsForHead
-          }
-        />
+        <FamilyModePanel className="p-3">
+          <EmptyState
+            message={
+              infoMessage
+                ? language === 'ur'
+                  ? `${labels.noEntriesFor} ${
+                      isAllParties
+                        ? labels.allParties
+                        : localizedLabel(
+                            language,
+                            selectedHead,
+                            charts.find((chart) => chart.name === selectedHead)
+                              ?.nameUrdu,
+                          )
+                    } ${labels.duringPeriod} ${formatLocalizedDisplayDate(
+                      startDate,
+                      language,
+                    )} ${labels.to} ${formatLocalizedDisplayDate(
+                      selectedDate,
+                      language,
+                    )}`
+                  : infoMessage
+                : isAllParties
+                ? labels.noAccountsForCustomers
+                : labels.noAccountsForHead
+            }
+          />
+        </FamilyModePanel>
       ) : (
         <React.Fragment
           key={`bills-aging-${selectedCustomerIds.join('-')}-${
@@ -1623,12 +1617,14 @@ const BillsAgingPage = () => {
           }`}
         >
           {/* Screen Display - Original Complex Layout */}
-          <div
-            className="flex min-h-0 flex-1 flex-col print:hidden"
-            dir={language === 'ur' ? 'rtl' : 'ltr'}
-          >
-            <BillsAgingTables {...tableProps} />
-          </div>
+          <FamilyModePanel className="flex min-h-0 flex-1 flex-col overflow-hidden p-3 print:hidden">
+            <div
+              className="flex min-h-0 flex-1 flex-col"
+              dir={language === 'ur' ? 'rtl' : 'ltr'}
+            >
+              <BillsAgingTables {...tableProps} />
+            </div>
+          </FamilyModePanel>
 
           {/* Print Display - Flat Excel-like Table */}
           <div

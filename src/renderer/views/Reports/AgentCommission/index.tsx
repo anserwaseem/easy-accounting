@@ -80,7 +80,7 @@ import { exportReportWorkbook } from '@/renderer/lib/reportExport';
 import { cn } from '@/renderer/lib/utils';
 import { ipcErrorMessage } from '@/renderer/lib/ipcUserMessage';
 import { formatDisplayDate } from '@/lib/displayDate';
-import { sortCommissionInvoicesNewestFirst } from '@/lib/commissionSalesBreakdown';
+import { sortCommissionInvoicesOldestFirst } from '@/lib/commissionSalesBreakdown';
 import {
   groupCommissionInvoicesForView,
   type CommissionInvoiceViewRow,
@@ -203,7 +203,7 @@ const AgentCommissionReportPage: React.FC = () => {
           ]
         : []),
       { id: 'quantity', label: 'Units' },
-      { id: 'charged', label: 'Charged' },
+      { id: 'charged', label: 'Amount' },
       { id: 'commission', label: 'Commission' },
     ],
     [salesInvoiceGrouping],
@@ -475,10 +475,10 @@ const AgentCommissionReportPage: React.FC = () => {
     }
   };
 
-  // all lines for full audit table (newest date first, like By Invoice)
+  // all lines for full audit table (oldest date first, like By Invoice)
   const allLineItems = useMemo(() => {
     if (!report) return [];
-    return sortCommissionInvoicesNewestFirst(
+    return sortCommissionInvoicesOldestFirst(
       report.buckets.flatMap((b) => b.lines),
     );
   }, [report]);
@@ -570,7 +570,7 @@ const AgentCommissionReportPage: React.FC = () => {
         },
         {
           key: 'charged',
-          header: 'Sales Charged (Rs.)',
+          header: 'Sales Amount (Rs.)',
           format: 'currency' as const,
           width: 18,
         },
@@ -596,75 +596,99 @@ const AgentCommissionReportPage: React.FC = () => {
       commission: Math.round(inv.totalCommission),
     }));
 
+    const salesInvoiceColumns = [
+      ...(salesInvoiceGrouping === 'type'
+        ? [
+            {
+              key: 'itemType',
+              header: 'Type',
+              format: 'string' as const,
+              width: 10,
+            },
+            {
+              key: 'discount',
+              header: 'Discount',
+              format: 'string' as const,
+              width: 12,
+            },
+          ]
+        : []),
+      { key: 'date', header: 'Date', format: 'string' as const, width: 12 },
+      {
+        key: 'invoiceNumber',
+        header: 'Sale #',
+        format: 'number' as const,
+        width: 10,
+      },
+      {
+        key: 'customerCode',
+        header: 'Code',
+        format: 'string' as const,
+        width: 12,
+      },
+      {
+        key: 'customerName',
+        header: 'Name',
+        format: 'string' as const,
+        width: 28,
+      },
+      { key: 'qty', header: 'Units', format: 'number' as const, width: 10 },
+      {
+        key: 'charged',
+        header: 'Amount (Rs.)',
+        format: 'currency' as const,
+        width: 14,
+      },
+      {
+        key: 'commission',
+        header: 'Commission (Rs.)',
+        format: 'currency' as const,
+        width: 16,
+      },
+    ].filter((column) => {
+      const map: Record<string, string> = {
+        itemType: 'type',
+        discount: 'discount',
+        date: 'date',
+        invoiceNumber: 'invoiceNumber',
+        customerCode: 'customerCode',
+        customerName: 'customerName',
+        qty: 'quantity',
+        charged: 'charged',
+        commission: 'commission',
+      };
+      const pickerId = map[String(column.key)];
+      return pickerId ? visibleInvoiceColumns.has(pickerId) : true;
+    });
+    const salesInvoiceFooterLabelKey = [
+      'customerName',
+      'customerCode',
+      'invoiceNumber',
+      'date',
+      'discount',
+      'itemType',
+    ].find((key) => salesInvoiceColumns.some((column) => column.key === key));
+
     const salesInvoicesSheet = {
       title,
       subtitle,
       sheetName: 'Sales Invoices',
-      columns: [
-        ...(salesInvoiceGrouping === 'type'
-          ? [
-              {
-                key: 'itemType',
-                header: 'Type',
-                format: 'string' as const,
-                width: 10,
-              },
-              {
-                key: 'discount',
-                header: 'Discount',
-                format: 'string' as const,
-                width: 12,
-              },
-            ]
-          : []),
-        { key: 'date', header: 'Date', format: 'string' as const, width: 12 },
-        {
-          key: 'invoiceNumber',
-          header: 'Sale #',
-          format: 'number' as const,
-          width: 10,
-        },
-        {
-          key: 'customerCode',
-          header: 'Code',
-          format: 'string' as const,
-          width: 12,
-        },
-        {
-          key: 'customerName',
-          header: 'Name',
-          format: 'string' as const,
-          width: 28,
-        },
-        { key: 'qty', header: 'Units', format: 'number' as const, width: 10 },
-        {
-          key: 'charged',
-          header: 'Charged (Rs.)',
-          format: 'currency' as const,
-          width: 14,
-        },
-        {
-          key: 'commission',
-          header: 'Commission (Rs.)',
-          format: 'currency' as const,
-          width: 16,
-        },
-      ].filter((column) => {
-        const map: Record<string, string> = {
-          itemType: 'type',
-          discount: 'discount',
-          date: 'date',
-          invoiceNumber: 'invoiceNumber',
-          customerCode: 'customerCode',
-          customerName: 'customerName',
-          qty: 'quantity',
-          charged: 'charged',
-          commission: 'commission',
-        };
-        const pickerId = map[String(column.key)];
-        return pickerId ? visibleInvoiceColumns.has(pickerId) : true;
-      }),
+      columns: salesInvoiceColumns,
       rows: salesInvoiceExportRows,
+      footerRow: {
+        ...(salesInvoiceFooterLabelKey
+          ? { [salesInvoiceFooterLabelKey]: 'TOTAL' }
+          : {}),
+        ...(visibleInvoiceColumns.has('quantity')
+          ? { qty: report.totalQty }
+          : {}),
+        ...(visibleInvoiceColumns.has('charged')
+          ? { charged: Math.round(report.totalCharged) }
+          : {}),
+        ...(visibleInvoiceColumns.has('commission')
+          ? { commission: Math.round(report.grossCommission) }
+          : {}),
+      },
     };
 
     const summaryRows: Array<Record<string, unknown>> = report.buckets.map(
@@ -709,7 +733,7 @@ const AgentCommissionReportPage: React.FC = () => {
         { key: 'qty', header: 'Units', format: 'number' as const, width: 12 },
         {
           key: 'charged',
-          header: 'Charged (Rs.)',
+          header: 'Amount (Rs.)',
           format: 'currency' as const,
           width: 18,
         },
@@ -800,7 +824,7 @@ const AgentCommissionReportPage: React.FC = () => {
         },
         {
           key: 'charged',
-          header: 'Charged (Rs.)',
+          header: 'Amount (Rs.)',
           format: 'currency' as const,
           width: 16,
         },
@@ -886,7 +910,7 @@ const AgentCommissionReportPage: React.FC = () => {
           <th className="h-9 px-3 text-right w-24">Units</th>
         ) : null}
         {showInvoiceCharged ? (
-          <th className="h-9 px-3 text-right w-36">Invoice Total</th>
+          <th className="h-9 px-3 text-right w-36">Amount</th>
         ) : null}
         {showInvoiceCommission ? (
           <th className="h-9 px-3 text-right w-36">Commission</th>
@@ -1005,7 +1029,7 @@ const AgentCommissionReportPage: React.FC = () => {
                   <th className="p-2 text-left">Type</th>
                   <th className="p-2 text-right">Qty</th>
                   <th className="p-2 text-right">Price</th>
-                  <th className="p-2 text-right">Sale Total</th>
+                  <th className="p-2 text-right">Amount</th>
                   <th className="p-2 text-right">Rate Applied</th>
                   <th className="p-2 text-right">Commission</th>
                 </tr>
@@ -1117,7 +1141,7 @@ const AgentCommissionReportPage: React.FC = () => {
         <th className="h-9 px-3 text-left w-20">Type</th>
         <th className="h-9 px-3 text-right w-16">Qty</th>
         <th className="h-9 px-3 text-right w-24">Price</th>
-        <th className="h-9 px-3 text-right w-28">Charged</th>
+        <th className="h-9 px-3 text-right w-28">Amount</th>
         <th className="h-9 px-3 text-right w-24">Rate</th>
         <th className="h-9 px-3 text-right w-28">Commission</th>
       </tr>
@@ -1410,7 +1434,7 @@ const AgentCommissionReportPage: React.FC = () => {
                 </p>
                 <div className="text-xs text-muted-foreground pt-1 flex items-center gap-3">
                   <span>
-                    Total Sales Charged:{' '}
+                    Total Sales Amount:{' '}
                     <strong className="text-foreground">
                       Rs. {formatMoney(report.totalCharged)}
                     </strong>
@@ -1515,7 +1539,7 @@ const AgentCommissionReportPage: React.FC = () => {
                           Units
                         </TableHead>
                         <TableHead className="text-right w-36 whitespace-nowrap">
-                          Sales Charged
+                          Sales Amount
                         </TableHead>
                         <TableHead className="text-right w-36 whitespace-nowrap">
                           Commission Earned

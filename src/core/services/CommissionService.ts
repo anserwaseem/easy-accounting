@@ -388,6 +388,7 @@ export class CommissionService {
          COUNT(*) AS cnt
        FROM cheques
        WHERE chartId = @chartId
+         AND status != 'discarded'
          AND date(receivedDate) >= date(@startDate)
          AND date(receivedDate) <= date(@endDate)`,
       { chartId, startDate, endDate },

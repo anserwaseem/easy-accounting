@@ -155,6 +155,24 @@ describe('CommissionService.getTourCollectionBase', () => {
     expect(base.pendingBase).toBe(50);
     expect(base.chequeCount).toBe(2);
 
+    const discardedId = await cheque.recordReceivedCheque({
+      chartId: agentHeadId,
+      chequeNumber: 'D1',
+      amount: 70,
+      receivedDate: '2026-01-14',
+      allocations: [{ accountId: shopId, amount: 70 }],
+    });
+    await cheque.discardCheque(discardedId, 'returned');
+
+    const afterDiscard = await commission.getTourCollectionBase(
+      agentHeadId,
+      '2026-01-01',
+      '2026-01-31',
+    );
+    expect(afterDiscard.chequesTotal).toBe(90);
+    expect(afterDiscard.pendingChequesTotal).toBe(50);
+    expect(afterDiscard.chequeCount).toBe(2);
+
     db.close();
   });
 });

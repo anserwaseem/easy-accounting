@@ -859,6 +859,11 @@ async function main(): Promise<void> {
         bouncedOn as string,
         notes as string | null | undefined,
       ),
+    discardCheque: (chequeId, notes) =>
+      chequeService.discardCheque(
+        chequeId as number,
+        notes as string | null | undefined,
+      ),
     listUnresolvedCheques: (filters) =>
       chequeService.getUnresolvedCheques(
         filters as Parameters<ChequeService['getUnresolvedCheques']>[0],

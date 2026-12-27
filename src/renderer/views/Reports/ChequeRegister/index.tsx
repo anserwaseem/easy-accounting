@@ -37,9 +37,11 @@ import {
   type ChequeFilterMode,
   type ChequeStatusFilter,
 } from './allocationSummary';
+import { ChequeRowActions } from './ChequeRowActions';
 import { RecordChequeDialog } from './RecordChequeDialog';
 import { ClearChequeDialog } from './ClearChequeDialog';
 import { BounceChequeDialog } from './BounceChequeDialog';
+import { DiscardChequeDialog } from './DiscardChequeDialog';
 import { BounceHistoryDialog } from './BounceHistoryDialog';
 import {
   printChequeRegisterIframe,
@@ -84,6 +86,7 @@ const STATUS_VARIANT: Record<
   pending: 'amber',
   bounced: 'destructive',
   cleared: 'outline',
+  discarded: 'secondary',
 };
 
 const ChequeRegisterPage = () => {
@@ -113,8 +116,8 @@ const ChequeRegisterPage = () => {
   const [editCheque, setEditCheque] = useState<Cheque | null>(null);
   const [clearCheque, setClearCheque] = useState<Cheque | null>(null);
   const [bounceCheque, setBounceCheque] = useState<Cheque | null>(null);
+  const [discardCheque, setDiscardCheque] = useState<Cheque | null>(null);
   const [historyCheque, setHistoryCheque] = useState<Cheque | null>(null);
-  const [reopeningId, setReopeningId] = useState<number | null>(null);
 
   const chartsById = useMemo(() => {
     const map = new Map<number, Chart>();
@@ -322,7 +325,7 @@ const ChequeRegisterPage = () => {
               ? statusDate
                 ? `due ${statusDate}`
                 : ''
-              : status === 'cleared'
+              : status === 'cleared' || status === 'discarded'
               ? statusDate
                 ? `on ${statusDate}`
                 : ''
@@ -423,90 +426,42 @@ const ChequeRegisterPage = () => {
       {
         id: 'actions',
         header: 'Actions',
-        size: 280,
+        size: 100,
         enableSorting: false,
-        cell: ({ row }) => {
-          const { cheque, clearedJournalId } = row.original;
-          const chequeId = cheque.id;
-          const reopenBusy = chequeId != null && reopeningId === chequeId;
-
-          const onReopen = async () => {
-            if (chequeId == null) return;
-            const hasJournal = clearedJournalId != null;
-            const ok = window.confirm(
-              hasJournal
-                ? `Reopen cheque #${cheque.chequeNumber} to pending? This will reverse the clearance journal.`
-                : `Reopen cheque #${cheque.chequeNumber} to pending?`,
-            );
-            if (!ok) return;
-            setReopeningId(chequeId);
-            try {
-              await window.electron.reopenCheque(chequeId);
-              toast({ title: 'Cheque reopened', variant: 'success' });
-              await load();
-            } catch (err) {
-              toast({
-                title: 'Failed to reopen cheque',
-                description: err instanceof Error ? err.message : String(err),
-                variant: 'destructive',
-              });
-            } finally {
-              setReopeningId(null);
-            }
-          };
-
-          return (
-            <div className="flex gap-1 flex-wrap">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setEditCheque(cheque)}
-              >
-                Edit
-              </Button>
-              {cheque.status === 'cleared' || cheque.status === 'bounced' ? (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={reopenBusy}
-                  onClick={onReopen}
-                >
-                  {reopenBusy ? 'Reopening…' : 'Reopen'}
-                </Button>
-              ) : null}
-              {cheque.status === 'cleared' && clearedJournalId != null ? (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => navigate(`/journals/${clearedJournalId}`)}
-                >
-                  View journal
-                </Button>
-              ) : null}
-              {cheque.status !== 'cleared' ? (
-                <>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setBounceCheque(cheque)}
-                  >
-                    Bounce
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="default"
-                    onClick={() => setClearCheque(cheque)}
-                  >
-                    Clear
-                  </Button>
-                </>
-              ) : null}
-            </div>
-          );
-        },
+        cardActions: true,
+        cardMenu: ({ row }) => (
+          <ChequeRowActions
+            cheque={row.original.cheque}
+            clearedJournalId={row.original.clearedJournalId}
+            variant="menu"
+            onEdit={() => setEditCheque(row.original.cheque)}
+            onClear={() => setClearCheque(row.original.cheque)}
+            onBounce={() => setBounceCheque(row.original.cheque)}
+            onDiscard={() => setDiscardCheque(row.original.cheque)}
+            onReopened={() => {
+              void load();
+            }}
+            onViewJournal={(journalId) => navigate(`/journals/${journalId}`)}
+          />
+        ),
+        cell: ({ row }) => (
+          <ChequeRowActions
+            cheque={row.original.cheque}
+            clearedJournalId={row.original.clearedJournalId}
+            variant="buttons"
+            onEdit={() => setEditCheque(row.original.cheque)}
+            onClear={() => setClearCheque(row.original.cheque)}
+            onBounce={() => setBounceCheque(row.original.cheque)}
+            onDiscard={() => setDiscardCheque(row.original.cheque)}
+            onReopened={() => {
+              void load();
+            }}
+            onViewJournal={(journalId) => navigate(`/journals/${journalId}`)}
+          />
+        ),
       },
     ],
-    [navigate, load, reopeningId],
+    [navigate, load],
   );
 
   const columns = useMemo(
@@ -689,6 +644,7 @@ const ChequeRegisterPage = () => {
                   <SelectItem value="pending">Pending</SelectItem>
                   <SelectItem value="cleared">Cleared</SelectItem>
                   <SelectItem value="bounced">Bounced</SelectItem>
+                  <SelectItem value="discarded">Discarded</SelectItem>
                 </SelectContent>
               </Select>
               <VirtualMultiSelect
@@ -825,6 +781,15 @@ const ChequeRegisterPage = () => {
           if (!open) setBounceCheque(null);
         }}
         cheque={bounceCheque}
+        onSaved={load}
+      />
+      <DiscardChequeDialog
+        key={discardCheque?.id ?? 'discard'}
+        open={discardCheque != null}
+        onOpenChange={(open) => {
+          if (!open) setDiscardCheque(null);
+        }}
+        cheque={discardCheque}
         onSaved={load}
       />
       <BounceHistoryDialog

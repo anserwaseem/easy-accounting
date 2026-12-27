@@ -104,7 +104,7 @@ export const SalesBreakdownCard: React.FC<SalesBreakdownCardProps> = ({
                   Invoices
                 </TableHead>
                 <TableHead className="text-right w-36 whitespace-nowrap">
-                  Sales Charged
+                  Sales Amount
                 </TableHead>
               </TableRow>
             </TableHeader>

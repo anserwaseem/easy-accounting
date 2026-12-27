@@ -27,6 +27,7 @@ interface ChequeRow {
   status: ChequeStatus;
   clearedJournalId: number | null;
   actualClearanceDate: string | null;
+  discardedOn: string | null;
   notes: string | null;
   createdAt: string | null;
   updatedAt: string | null;
@@ -52,7 +53,7 @@ interface BounceRow {
 
 const CHEQUE_COLS = `id, chartId, tourId, chequeNumber, bankName, branchName, amount,
       receivedDate, expectedClearanceDate, status, clearedJournalId,
-      actualClearanceDate, notes, createdAt, updatedAt`;
+      actualClearanceDate, discardedOn, notes, createdAt, updatedAt`;
 
 const SQL = {
   getById: `SELECT ${CHEQUE_COLS} FROM cheques WHERE id = @id`,
@@ -73,7 +74,7 @@ const SQL = {
     FROM cheque_allocations WHERE chequeId = @chequeId`,
   listDueOpen: `SELECT ${CHEQUE_COLS}
     FROM cheques
-    WHERE status != 'cleared'
+    WHERE status IN ('pending', 'bounced')
       AND expectedClearanceDate IS NOT NULL
       AND date(expectedClearanceDate) <= date(@asOf)
     ORDER BY expectedClearanceDate ASC, id ASC`,
@@ -100,12 +101,19 @@ const SQL = {
   reopenCheque: `UPDATE cheques SET
       status = 'pending',
       actualClearanceDate = NULL,
-      clearedJournalId = NULL
+      clearedJournalId = NULL,
+      discardedOn = NULL
+    WHERE id = @id`,
+  discardCheque: `UPDATE cheques SET
+      status = 'discarded',
+      notes = @notes,
+      discardedOn = @discardedOn
     WHERE id = @id`,
   listPendingForAccountIds: `
     SELECT DISTINCT c.id, c.chartId, c.tourId, c.chequeNumber, c.bankName,
       c.branchName, c.amount, c.receivedDate, c.expectedClearanceDate, c.status,
-      c.clearedJournalId, c.actualClearanceDate, c.notes, c.createdAt, c.updatedAt
+      c.clearedJournalId, c.actualClearanceDate, c.discardedOn, c.notes,
+      c.createdAt, c.updatedAt
     FROM cheques c
     INNER JOIN cheque_allocations a ON a.chequeId = c.id
     WHERE c.status = 'pending'
@@ -161,6 +169,7 @@ export class ChequeService {
       status: row.status,
       clearedJournalId: row.clearedJournalId,
       actualClearanceDate: row.actualClearanceDate,
+      discardedOn: row.discardedOn,
       notes: row.notes,
       allocations: allocations.map((a) => ({
         id: a.id,
@@ -472,8 +481,10 @@ export class ChequeService {
   async reopenCheque(chequeId: number): Promise<Cheque> {
     const existing = await this.ownsCheque(chequeId);
     await ensure(
-      existing.status === 'cleared' || existing.status === 'bounced',
-      'Only cleared or bounced cheques can be reopened',
+      existing.status === 'cleared' ||
+        existing.status === 'bounced' ||
+        existing.status === 'discarded',
+      'Only cleared, bounced, or discarded cheques can be reopened',
     );
 
     return this.db.transaction(async () => {
@@ -496,6 +507,10 @@ export class ChequeService {
   async clearCheque(input: ClearChequeInput): Promise<Cheque> {
     const cheque = await this.ownsCheque(input.chequeId);
     await ensure(cheque.status !== 'cleared', 'Cheque is already cleared');
+    await ensure(
+      cheque.status !== 'discarded',
+      'Discarded cheque must be reopened before it can be cleared',
+    );
     await ensure(
       ISO_DAY.test(input.actualClearanceDate),
       'Actual clearance date must be yyyy-MM-dd',
@@ -580,6 +595,10 @@ export class ChequeService {
   ): Promise<number> {
     const cheque = await this.ownsCheque(chequeId);
     await ensure(cheque.status !== 'cleared', 'Cheque is already cleared');
+    await ensure(
+      cheque.status !== 'discarded',
+      'Discarded cheque must be reopened before it can be bounced',
+    );
     await ensure(ISO_DAY.test(bouncedOn), 'Bounce date must be yyyy-MM-dd');
 
     return this.db.transaction(async () => {
@@ -589,7 +608,7 @@ export class ChequeService {
         notes: notes ?? null,
       });
       await this.db.run(
-        `UPDATE cheques SET status = 'bounced' WHERE id = @id AND status != 'cleared'`,
+        `UPDATE cheques SET status = 'bounced' WHERE id = @id AND status IN ('pending', 'bounced')`,
         { id: chequeId },
       );
       return Number(res.lastInsertRowid);
@@ -604,7 +623,30 @@ export class ChequeService {
       chartId: filters?.chartId,
       tourId: filters?.tourId,
     });
-    return all.filter((c) => c.status !== 'cleared');
+    return all.filter(
+      (c) => c.status !== 'cleared' && c.status !== 'discarded',
+    );
+  }
+
+  /** close a pending or bounced cheque that will not be deposited */
+  async discardCheque(
+    chequeId: number,
+    notes?: string | null,
+  ): Promise<Cheque> {
+    const cheque = await this.ownsCheque(chequeId);
+    await ensure(
+      cheque.status === 'pending' || cheque.status === 'bounced',
+      'Only pending or bounced cheques can be discarded',
+    );
+    // the dialog sends the full notes field; omitted means leave them alone
+    const nextNotes =
+      notes === undefined ? cheque.notes ?? null : trim(notes ?? '') || null;
+    await this.db.run(SQL.discardCheque, {
+      id: chequeId,
+      notes: nextNotes,
+      discardedOn: new Date().toLocaleDateString('en-CA'),
+    });
+    return this.loadCheque(chequeId);
   }
 
   /** pending cheques that allocate to any of the given accounts (with allocations loaded) */

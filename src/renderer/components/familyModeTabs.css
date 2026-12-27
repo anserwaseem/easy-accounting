@@ -1,0 +1,145 @@
+/* folder tabs: the selected tab flows into the panel under it.
+   the rail is only as wide as the two tabs, so the report header stays
+   the page surface. light theme needs that rail: background and card
+   are both white, and a curve on white has nothing to cut against. */
+
+.family-mode-folder {
+  --r: 12px;
+  --edge: hsl(var(--foreground) / 0.18);
+  --surface: hsl(var(--card));
+  --rail: hsl(var(--muted));
+}
+
+.family-mode-tabs {
+  display: flex;
+  align-items: flex-end;
+  width: fit-content;
+  max-width: 100%;
+  padding: 4px var(--r) 0 0;
+  overflow: visible;
+  border-radius: 0 var(--r) 0 0;
+  background: var(--rail);
+}
+
+.family-mode-tabs button {
+  position: relative;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: var(--r) var(--r) 0 0;
+  background: none;
+  color: hsl(var(--muted-foreground));
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+@media (min-width: 768px) {
+  .family-mode-tabs button {
+    min-height: 34px;
+    padding: 7px 16px;
+  }
+}
+
+.family-mode-tabs button:hover,
+.family-mode-tabs [aria-pressed='true'] {
+  color: hsl(var(--foreground));
+}
+
+.family-mode-tabs button:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: -4px;
+}
+
+/* selected tab reaches 1px into the panel so the two read as one shape */
+.family-mode-tabs [aria-pressed='true'] {
+  z-index: 1;
+  border-color: var(--edge);
+  background: var(--surface);
+  padding-bottom: 9px;
+  margin-bottom: -1px;
+}
+
+@media (min-width: 768px) {
+  .family-mode-tabs [aria-pressed='true'] {
+    padding-bottom: 8px;
+  }
+}
+
+/* outward curves: one radial gradient on a box the size of the radius */
+.family-mode-tabs [aria-pressed='true']::before,
+.family-mode-tabs [aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: var(--r);
+  height: var(--r);
+  background: radial-gradient(
+    circle at var(--x) 0,
+    transparent calc(var(--r) - 1.2px),
+    var(--edge) calc(var(--r) - 0.8px) calc(var(--r) - 0.2px),
+    var(--surface) calc(var(--r) + 0.2px)
+  );
+}
+
+.family-mode-tabs [aria-pressed='true']::before {
+  right: 100%;
+  --x: 0%;
+}
+
+.family-mode-tabs [aria-pressed='true']::after {
+  left: 100%;
+  --x: 100%;
+}
+
+.family-mode-panel {
+  min-height: 0;
+  border: 1px solid var(--edge);
+  border-radius: var(--r);
+  background: var(--surface);
+}
+
+/* aging cards already have their own frame; inside the folder panel that
+   second frame reads as a box in a box, so the panel is the only edge */
+.family-mode-panel .bills-aging-account {
+  border-width: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 0.15rem 0.1rem 0.35rem;
+}
+
+/* the ledger table already draws a frame; the folder panel is the frame here */
+.family-mode-panel .rounded-md.border {
+  border-width: 0;
+  border-radius: 0;
+}
+
+/* first tab: square the panel corner and drop the left curve */
+.family-mode-folder:has(
+    .family-mode-tabs > button:first-child[aria-pressed='true']
+  )
+  .family-mode-panel {
+  border-top-left-radius: 0;
+}
+
+.family-mode-folder:has(
+    .family-mode-tabs > button:first-child[aria-pressed='true']
+  )
+  .family-mode-tabs
+  [aria-pressed='true']::before {
+  content: none;
+}
+
+@media print {
+  .family-mode-tabs {
+    display: none;
+  }
+
+  .family-mode-panel {
+    border: 0;
+    border-radius: 0;
+  }
+}

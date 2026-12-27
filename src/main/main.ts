@@ -1293,6 +1293,11 @@ app
       (_, chequeId: number, bouncedOn: string, notes?: string | null) =>
         chequeService.markBounced(chequeId, bouncedOn, notes),
     );
+    ipcMain.handle(
+      'cheque:discard',
+      (_, chequeId: number, notes?: string | null) =>
+        chequeService.discardCheque(chequeId, notes),
+    );
 
     ipcMain.handle(
       'report:getLedgerRange',

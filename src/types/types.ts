@@ -1001,7 +1001,7 @@ export interface PostCommissionSettlementPayload {
 // Cheque lifecycle (migration 058)
 // ==========================================
 
-export type ChequeStatus = 'pending' | 'cleared' | 'bounced';
+export type ChequeStatus = 'pending' | 'cleared' | 'bounced' | 'discarded';
 
 export interface ChequeAllocation {
   id?: number;
@@ -1035,6 +1035,7 @@ export interface Cheque {
   status: ChequeStatus;
   clearedJournalId?: number | null;
   actualClearanceDate?: string | null;
+  discardedOn?: string | null;
   notes?: string | null;
   allocations?: ChequeAllocation[];
   bounces?: ChequeBounce[];

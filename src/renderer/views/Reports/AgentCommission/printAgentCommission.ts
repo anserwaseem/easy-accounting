@@ -1,7 +1,7 @@
 import { escape } from 'lodash';
 import type { AgentCommissionReport, CommissionAdjustment } from '@/types';
 import { formatDisplayDate } from '@/lib/displayDate';
-import { sortCommissionInvoicesNewestFirst } from '@/lib/commissionSalesBreakdown';
+import { sortCommissionInvoicesOldestFirst } from '@/lib/commissionSalesBreakdown';
 import {
   commissionSliceDiscountLabel,
   groupCommissionInvoicesForView,
@@ -108,6 +108,40 @@ export const printAgentCommissionIframe = (
     salesInvoiceGrouping,
   );
   const byType = salesInvoiceGrouping === 'type';
+  const salesInvoiceLabelColSpan = [
+    byType && isVisible('type'),
+    byType && isVisible('discount'),
+    isVisible('date'),
+    isVisible('invoiceNumber'),
+    isVisible('customerCode'),
+    isVisible('customerName'),
+  ].filter(Boolean).length;
+  const salesInvoiceFooterRow = salesInvoiceRows.length
+    ? `<tr class="footer-row">
+        ${
+          salesInvoiceLabelColSpan > 0
+            ? `<td colspan="${salesInvoiceLabelColSpan}">Total</td>`
+            : ''
+        }
+        ${
+          isVisible('quantity')
+            ? `<td class="num">${report.totalQty.toLocaleString()}</td>`
+            : ''
+        }
+        ${
+          isVisible('charged')
+            ? `<td class="num">${escape(formatMoney(report.totalCharged))}</td>`
+            : ''
+        }
+        ${
+          isVisible('commission')
+            ? `<td class="num">${escape(
+                formatMoney(report.grossCommission),
+              )}</td>`
+            : ''
+        }
+      </tr>`
+    : '';
   const salesInvoiceDetailRows = salesInvoiceRows
     .map(
       (inv) => `<tr>
@@ -159,8 +193,8 @@ export const printAgentCommissionIframe = (
   // Optional line items table
   let lineItemsHtml = '';
   if (includeLineItems) {
-    // newest date first — same as the By Invoice / All Line Items tabs
-    const allLines = sortCommissionInvoicesNewestFirst(
+    // oldest date first — same as the By Invoice / All Line Items tabs
+    const allLines = sortCommissionInvoicesOldestFirst(
       report.buckets.flatMap((b) => b.lines),
     );
     const lineRows = allLines
@@ -199,7 +233,7 @@ export const printAgentCommissionIframe = (
               <th class="fit">Type</th>
               <th class="num">Qty</th>
               <th class="num">Price</th>
-              <th class="num">Charged</th>
+              <th class="num">Amount</th>
               <th class="fit">Rate</th>
               <th class="num">Commission</th>
             </tr>
@@ -207,6 +241,18 @@ export const printAgentCommissionIframe = (
           <tbody>
             ${lineRows}
           </tbody>
+          <tfoot>
+            <tr class="footer-row">
+              <td colspan="7">Total</td>
+              <td class="num">${report.totalQty.toLocaleString()}</td>
+              <td></td>
+              <td class="num">${escape(formatMoney(report.totalCharged))}</td>
+              <td></td>
+              <td class="num">${escape(
+                formatMoney(report.grossCommission),
+              )}</td>
+            </tr>
+          </tfoot>
         </table>
       </div>
     `;
@@ -271,7 +317,7 @@ export const printAgentCommissionIframe = (
       <div class="metric-val">${report.totalQty.toLocaleString()}</div>
     </div>
     <div class="metric-item">
-      <div class="metric-label">Total Charged</div>
+      <div class="metric-label">Total Amount</div>
       <div class="metric-val">Rs. ${formatMoney(report.totalCharged)}</div>
     </div>
     <div class="metric-item">
@@ -300,7 +346,7 @@ export const printAgentCommissionIframe = (
         <th>Type / Discount</th>
         <th class="num">Units</th>
         <th class="num">Invoices</th>
-        <th class="num">Sales Charged</th>
+        <th class="num">Sales Amount</th>
       </tr>
     </thead>
     <tbody>
@@ -331,13 +377,16 @@ export const printAgentCommissionIframe = (
         ${isVisible('customerCode') ? '<th class="fit">Code</th>' : ''}
         ${isVisible('customerName') ? '<th>Name</th>' : ''}
         ${isVisible('quantity') ? '<th class="num">Units</th>' : ''}
-        ${isVisible('charged') ? '<th class="num">Charged</th>' : ''}
+        ${isVisible('charged') ? '<th class="num">Amount</th>' : ''}
         ${isVisible('commission') ? '<th class="num">Commission</th>' : ''}
       </tr>
     </thead>
     <tbody>
       ${salesInvoiceDetailRows}
     </tbody>
+    <tfoot>
+      ${salesInvoiceFooterRow}
+    </tfoot>
   </table>
   `
       : ''
@@ -353,7 +402,7 @@ export const printAgentCommissionIframe = (
         <th>Commission Tier / Rule</th>
         <th class="fit">Rule Type</th>
         <th class="num">Units Sold</th>
-        <th class="num">Charged Amount</th>
+        <th class="num">Amount</th>
         <th class="num">Commission (Rs.)</th>
       </tr>
     </thead>

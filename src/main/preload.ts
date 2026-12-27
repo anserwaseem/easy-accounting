@@ -657,6 +657,8 @@ const electronHandler = {
       bouncedOn,
       notes,
     ) as Promise<number>,
+  discardCheque: (chequeId: number, notes?: string | null) =>
+    ipcRenderer.invoke('cheque:discard', chequeId, notes) as Promise<Cheque>,
   listUnresolvedCheques: (filters?: { chartId?: number; tourId?: number }) =>
     ipcRenderer.invoke('cheque:unresolved', filters) as Promise<Cheque[]>,
   listPendingChequesForAccountIds: (accountIds: number[]) =>

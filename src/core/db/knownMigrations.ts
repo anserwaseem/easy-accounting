@@ -5,7 +5,7 @@
  * came from a newer app. Identity is the full `name` string.
  *
  * `DESKTOP_MIGRATION_NAMES` = frozen `001.js`–`028.js`.
- * `CORE_MIGRATION_NAMES` = `029_…`–`062_…` (next unused `063_…`).
+ * `CORE_MIGRATION_NAMES` = `029_…`–`066_…` (next unused `067_…`).
  * Keep both lists in lockstep with those sources —
  * `knownMigrations.test.ts` fails if they drift.
  *
@@ -81,6 +81,8 @@ export const CORE_MIGRATION_NAMES: readonly string[] = [
   '061_rebuild_vendor_stock_purchases_after_family',
   '062_dedupe_vendor_stock_purchases',
   '063_reseed_cheque_outbox',
+  '064_cheque_discarded_status',
+  '066_cheque_discarded_on',
 ];
 
 export function knownMigrationNames(): Set<string> {
@@ -93,6 +95,8 @@ export function knownMigrationNames(): Set<string> {
     // this PR briefly numbered typed vendor-stock refs as 058 before main
     // shipped 058_cheques; local DBs that already applied it still import.
     '058_vendor_stock_typed_refs',
+    // removed after the local database that recorded it was restored
+    '065_repull_cheque_children_after_064',
   ]);
 }
 
