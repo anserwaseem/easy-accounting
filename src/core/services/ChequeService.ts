@@ -27,6 +27,7 @@ interface ChequeRow {
   status: ChequeStatus;
   clearedJournalId: number | null;
   actualClearanceDate: string | null;
+  discardedOn: string | null;
   notes: string | null;
   createdAt: string | null;
   updatedAt: string | null;
@@ -52,7 +53,7 @@ interface BounceRow {
 
 const CHEQUE_COLS = `id, chartId, tourId, chequeNumber, bankName, branchName, amount,
       receivedDate, expectedClearanceDate, status, clearedJournalId,
-      actualClearanceDate, notes, createdAt, updatedAt`;
+      actualClearanceDate, discardedOn, notes, createdAt, updatedAt`;
 
 const SQL = {
   getById: `SELECT ${CHEQUE_COLS} FROM cheques WHERE id = @id`,
@@ -100,14 +101,19 @@ const SQL = {
   reopenCheque: `UPDATE cheques SET
       status = 'pending',
       actualClearanceDate = NULL,
-      clearedJournalId = NULL
+      clearedJournalId = NULL,
+      discardedOn = NULL
     WHERE id = @id`,
-  discardCheque: `UPDATE cheques SET status = 'discarded', notes = @notes
+  discardCheque: `UPDATE cheques SET
+      status = 'discarded',
+      notes = @notes,
+      discardedOn = @discardedOn
     WHERE id = @id`,
   listPendingForAccountIds: `
     SELECT DISTINCT c.id, c.chartId, c.tourId, c.chequeNumber, c.bankName,
       c.branchName, c.amount, c.receivedDate, c.expectedClearanceDate, c.status,
-      c.clearedJournalId, c.actualClearanceDate, c.notes, c.createdAt, c.updatedAt
+      c.clearedJournalId, c.actualClearanceDate, c.discardedOn, c.notes,
+      c.createdAt, c.updatedAt
     FROM cheques c
     INNER JOIN cheque_allocations a ON a.chequeId = c.id
     WHERE c.status = 'pending'
@@ -163,6 +169,7 @@ export class ChequeService {
       status: row.status,
       clearedJournalId: row.clearedJournalId,
       actualClearanceDate: row.actualClearanceDate,
+      discardedOn: row.discardedOn,
       notes: row.notes,
       allocations: allocations.map((a) => ({
         id: a.id,
@@ -637,7 +644,11 @@ export class ChequeService {
         ? `${cheque.notes}\n${note}`
         : note
       : cheque.notes ?? null;
-    await this.db.run(SQL.discardCheque, { id: chequeId, notes: nextNotes });
+    await this.db.run(SQL.discardCheque, {
+      id: chequeId,
+      notes: nextNotes,
+      discardedOn: new Date().toLocaleDateString('en-CA'),
+    });
     return this.loadCheque(chequeId);
   }
 

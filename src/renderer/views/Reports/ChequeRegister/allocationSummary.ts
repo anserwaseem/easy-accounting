@@ -82,7 +82,9 @@ export const formatChequeNotes = (cheque: Cheque): string => {
 
 /** date shown under the status pill */
 export const statusDateForCheque = (cheque: Cheque): string => {
-  if (cheque.status === 'discarded') return '';
+  if (cheque.status === 'discarded') {
+    return cheque.discardedOn ?? '';
+  }
   if (cheque.status === 'cleared') {
     return cheque.actualClearanceDate ?? '';
   }

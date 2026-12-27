@@ -1035,6 +1035,7 @@ export interface Cheque {
   status: ChequeStatus;
   clearedJournalId?: number | null;
   actualClearanceDate?: string | null;
+  discardedOn?: string | null;
   notes?: string | null;
   allocations?: ChequeAllocation[];
   bounces?: ChequeBounce[];

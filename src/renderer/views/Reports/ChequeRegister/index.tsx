@@ -325,12 +325,10 @@ const ChequeRegisterPage = () => {
               ? statusDate
                 ? `due ${statusDate}`
                 : ''
-              : status === 'cleared'
+              : status === 'cleared' || status === 'discarded'
               ? statusDate
                 ? `on ${statusDate}`
                 : ''
-              : status === 'discarded'
-              ? ''
               : statusDate;
           return (
             <div className="flex min-w-0 flex-col gap-0.5 items-start overflow-hidden">

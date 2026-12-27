@@ -147,7 +147,7 @@ describe('listChequeBounces', () => {
 });
 
 describe('statusDateForCheque', () => {
-  it('uses expected clear for pending, bounce date for bounced, actual for cleared', () => {
+  it('uses expected clear for pending, bounce date for bounced, actual for cleared, discard day for discarded', () => {
     expect(
       statusDateForCheque({
         chartId: 1,
@@ -194,8 +194,9 @@ describe('statusDateForCheque', () => {
         receivedDate: '2026-01-01',
         expectedClearanceDate: '2026-02-01',
         status: 'discarded',
+        discardedOn: '2026-01-18',
       }),
-    ).toBe('');
+    ).toBe('2026-01-18');
   });
 });
 

@@ -36,6 +36,7 @@ import { migration062 } from './062_dedupe_vendor_stock_purchases';
 import { migration063 } from './063_reseed_cheque_outbox';
 import { migration064 } from './064_cheque_discarded_status';
 import { migration065 } from './065_repull_cheque_children_after_064';
+import { migration066 } from './066_cheque_discarded_on';
 
 /**
  * Schema after origin/main's frozen `001.js`–`028.js`.
@@ -47,7 +48,7 @@ import { migration065 } from './065_repull_cheque_children_after_064';
  * 2. Web / empty DB: snapshot of `001`–`028`, then this array.
  *
  * Do not add `src/main/migrations/*.js`. Append here, next unused `name`
- * (`066_…`), list it in `CORE_MIGRATION_NAMES`. Both platforms pick it up
+ * (`067_…`), list it in `CORE_MIGRATION_NAMES`. Both platforms pick it up
  * via `bootstrapDatabase`.
  *
  * A new column on a replicated table is not synced until that same
@@ -101,4 +102,5 @@ export const CORE_MIGRATIONS: CoreMigration[] = [
   migration063,
   migration064,
   migration065,
+  migration066,
 ];
