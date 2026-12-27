@@ -3,9 +3,12 @@ import { format } from 'date-fns';
 import { Button } from 'renderer/shad/ui/button';
 import { Download, Printer, RefreshCw } from 'lucide-react';
 import { cn, getFormattedCurrency } from 'renderer/lib/utils';
-import { Card } from 'renderer/shad/ui/card';
 import { IncludeChequesToggle } from '@/renderer/components/IncludeChequesToggle';
 import { ReportLayout } from 'renderer/components/ReportLayout';
+import {
+  FamilyModePanel,
+  FamilyModeTabs,
+} from 'renderer/components/FamilyModeTabs';
 import { ReportFilter, ReportHeader } from 'renderer/components/ReportHeader';
 import VirtualSelect from '@/renderer/components/VirtualSelect';
 import {
@@ -414,24 +417,15 @@ const LedgerReportPage = () => {
 
   return (
     <ReportLayout
+      className="family-mode-folder"
       printStyles={`${printStyles}${ledgerPrintStyles}`}
+      headerClassName="overflow-visible border-b-0"
       header={
         <>
           <ReportHeader
             title={familyMode ? 'Combined Ledger Report' : 'Ledger Report'}
             filters={
               <>
-                <ReportFilter label="Mode:">
-                  <Button
-                    variant={familyMode ? 'default' : 'outline'}
-                    size="sm"
-                    className="h-9"
-                    title="Combine base and tier accounts"
-                    onClick={() => setFamilyMode((value) => !value)}
-                  >
-                    {familyMode ? 'Combined' : 'Single'}
-                  </Button>
-                </ReportFilter>
                 <ReportFilter label="Language:">
                   <div className="flex rounded-md border">
                     <Button
@@ -569,6 +563,11 @@ const LedgerReportPage = () => {
               </div>
             </div>
           ) : null}
+          <FamilyModeTabs
+            familyMode={familyMode}
+            onFamilyModeChange={setFamilyMode}
+            label="Ledger report mode"
+          />
         </>
       }
     >
@@ -590,14 +589,14 @@ const LedgerReportPage = () => {
         />
       )}
       {!selectedAccount && !isLoading && (
-        <Card className="p-6 flex items-center justify-center text-muted-foreground h-64">
+        <FamilyModePanel className="flex h-64 items-center justify-center p-6 text-muted-foreground">
           Please select an account to view its ledger
-        </Card>
+        </FamilyModePanel>
       )}
       {isLoading && (
-        <Card className="p-6 flex items-center justify-center text-muted-foreground h-64">
+        <FamilyModePanel className="flex h-64 items-center justify-center p-6 text-muted-foreground">
           Loading...
-        </Card>
+        </FamilyModePanel>
       )}
     </ReportLayout>
   );

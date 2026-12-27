@@ -305,7 +305,7 @@ const AccountCard: FC<AccountCardProps> = React.memo(
 
     return (
       <div
-        className="border rounded-lg p-4 max-w-full overflow-hidden bg-card shadow-xs"
+        className="bills-aging-account border rounded-lg p-4 max-w-full overflow-hidden bg-card shadow-xs"
         dir={language === 'ur' ? 'rtl' : 'ltr'}
         lang={language === 'ur' ? 'ur' : 'en'}
       >

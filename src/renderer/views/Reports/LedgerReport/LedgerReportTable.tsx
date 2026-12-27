@@ -1,11 +1,11 @@
 import { useMemo } from 'react';
 import type { LedgerView } from '@/types';
-import { Card } from '@/renderer/shad/ui/card';
+import { FamilyModePanel } from '@/renderer/components/FamilyModeTabs';
 import { LedgerTableBase } from '@/renderer/components/ledger/LedgerTableBase';
 import { currency } from '@/renderer/lib/constants';
 import { getFormattedCurrency } from '@/renderer/lib/utils';
-import { localizedBalanceType } from './ledgerLabels';
 import { EmptyState, LoadingState } from '../components';
+import { localizedBalanceType } from './ledgerLabels';
 
 interface LedgerReportTableProps {
   ledger: LedgerView[];
@@ -102,9 +102,9 @@ export const LedgerReportTable: React.FC<LedgerReportTableProps> = ({
 
   if (ledger.length === 0) {
     return (
-      <Card className="p-6 text-center text-muted-foreground">
+      <FamilyModePanel className="p-6 text-center text-muted-foreground">
         <EmptyState message="No ledger entries found for the selected account and date." />
-      </Card>
+      </FamilyModePanel>
     );
   }
 
@@ -117,14 +117,16 @@ export const LedgerReportTable: React.FC<LedgerReportTableProps> = ({
         </h1>
       </div>
 
-      <LedgerTableBase
-        ledger={ledger}
-        className="print-table"
-        printMode
-        language={language}
-        stickyFooterRow={stickyFooterRow}
-        visibleColumns={effectiveVisibleColumns}
-      />
+      <FamilyModePanel className="overflow-hidden print:overflow-visible">
+        <LedgerTableBase
+          ledger={ledger}
+          className="print-table"
+          printMode
+          language={language}
+          stickyFooterRow={stickyFooterRow}
+          visibleColumns={effectiveVisibleColumns}
+        />
+      </FamilyModePanel>
     </>
   );
 };
