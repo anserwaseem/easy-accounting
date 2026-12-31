@@ -791,6 +791,7 @@ export interface AppApi {
   /** Dry-run summary of what a publish would produce. */
   getItemPublishStatuses: () => Promise<{
     statuses: { id: number; state: string; blockers: string[] }[];
+    imageSkus: string[];
     imagesManifestError?: string;
   }>;
   previewCatalog: () => Promise<CatalogPreview>;

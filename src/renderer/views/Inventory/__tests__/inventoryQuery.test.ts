@@ -277,6 +277,54 @@ describe('matchesInventoryFilters', () => {
     ).toBe(false);
   });
 
+  it('filters by photograph status, including non-candidates', () => {
+    const photographed: InventoryFilters = {
+      ...emptyInventoryFilters,
+      photo: 'photographed',
+    };
+    const missing: InventoryFilters = {
+      ...emptyInventoryFilters,
+      photo: 'not photographed',
+    };
+    expect(
+      matchesInventoryFilters(
+        withTitle(null),
+        photographed,
+        noState,
+        undefined,
+        () => 'photographed',
+      ),
+    ).toBe(true);
+    expect(
+      matchesInventoryFilters(
+        withTitle(null),
+        missing,
+        noState,
+        undefined,
+        () => 'photographed',
+      ),
+    ).toBe(false);
+    expect(
+      matchesInventoryFilters(
+        withTitle(null),
+        { ...emptyInventoryFilters, photo: 'unknown' },
+        noState,
+        undefined,
+        () => 'unknown',
+      ),
+    ).toBe(true);
+  });
+
+  it('leaves rows visible while photograph status is still loading', () => {
+    expect(
+      matchesInventoryFilters(
+        withTitle(null),
+        { ...emptyInventoryFilters, photo: 'photographed' },
+        noState,
+      ),
+    ).toBe(true);
+  });
+
   it('combines attribute, title and publish choices with AND', () => {
     const item16 = {
       id: 1,
@@ -358,9 +406,10 @@ describe('countActiveInventoryFilters', () => {
         attributes: { a: { mode: 'unset' }, b: { mode: 'any' } },
         publish: 'ready',
         displayTitle: 'set',
+        photo: 'not photographed',
         family: 'heads',
         itemTypeId: 7,
       }),
-    ).toBe(5);
+    ).toBe(6);
   });
 });

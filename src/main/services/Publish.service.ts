@@ -97,6 +97,12 @@ export interface ItemPublishStatus {
 export interface ItemPublishStatusReport {
   statuses: ItemPublishStatus[];
   /**
+   * SKUs the images manifest lists. Returned separately from `statuses`
+   * because photography belongs to the item name, including rows that are
+   * not catalog candidates and therefore have no publish status.
+   */
+  imageSkus: string[];
+  /**
    * Set when the images manifest could not be read. Without it every item
    * reports "no image", so an unreachable manifest reads as "you have no
    * photographs" — the same confusion the aggregate preview already guards.
@@ -406,7 +412,11 @@ export class PublishService {
         ? { id: rawRow.id, state: 'ready' as const, blockers: [] }
         : { id: rawRow.id, state: 'not ready' as const, blockers };
     });
-    return { statuses, imagesManifestError };
+    return {
+      statuses,
+      imageSkus: [...imageSkus],
+      imagesManifestError,
+    };
   }
 
   /**

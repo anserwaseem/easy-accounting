@@ -1,5 +1,6 @@
 import type { SortingFn } from '@tanstack/react-table';
 import type { AttributeDefinition, InventoryItem } from 'types';
+import type { ImageStatus } from '@/main/utils/imageStatus';
 
 /**
  * Sorting and filtering for the inventory grid's open-ended columns.
@@ -151,6 +152,9 @@ export type PublishFilter =
   | 'not ready'
   | 'not a candidate';
 
+/** photograph status is independent of publish readiness */
+export type PhotoFilter = 'any' | ImageStatus;
+
 /** an item with no title is a gap when the install requires one to publish */
 export type DisplayTitleFilter = 'any' | 'set' | 'unset';
 
@@ -218,6 +222,7 @@ export interface InventoryFilters {
   attributes: AttributeFilters;
   publish: PublishFilter;
   displayTitle: DisplayTitleFilter;
+  photo?: PhotoFilter;
   family?: FamilyFilter;
   itemTypeId?: number | 'any' | 'none';
 }
@@ -226,6 +231,7 @@ export const emptyInventoryFilters: InventoryFilters = {
   attributes: {},
   publish: 'any',
   displayTitle: 'any',
+  photo: 'any',
   family: 'any',
   itemTypeId: 'any',
 };
@@ -235,6 +241,7 @@ export const matchesInventoryFilters = (
   filters: InventoryFilters,
   getPublishState: (item: InventoryItem) => string | undefined,
   familyIndex?: InventoryFamilyIndex,
+  getImageStatus?: (item: InventoryItem) => ImageStatus | undefined,
 ): boolean => {
   if (!matchesAttributeFilters(item, filters.attributes)) return false;
 
@@ -270,6 +277,13 @@ export const matchesInventoryFilters = (
     if (state !== filters.publish) return false;
   }
 
+  const photoFilter = filters.photo ?? 'any';
+  if (photoFilter !== 'any') {
+    // statuses load asynchronously; until they arrive, do not hide the table
+    const imageStatus = getImageStatus?.(item);
+    if (imageStatus !== undefined && imageStatus !== photoFilter) return false;
+  }
+
   return true;
 };
 
@@ -279,6 +293,7 @@ export const countActiveInventoryFilters = (
   countActiveFilters(filters.attributes) +
   (filters.publish === 'any' ? 0 : 1) +
   (filters.displayTitle === 'any' ? 0 : 1) +
+  ((filters.photo ?? 'any') === 'any' ? 0 : 1) +
   ((filters.family ?? 'any') === 'any' ? 0 : 1) +
   ((filters.itemTypeId ?? 'any') === 'any' ? 0 : 1);
 

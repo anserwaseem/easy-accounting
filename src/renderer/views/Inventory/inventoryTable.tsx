@@ -37,6 +37,7 @@ import { useEscapeKey } from '@/renderer/hooks/useEscapeKey';
 import type { PriceListSummary } from '@/renderer/hooks/usePublishSettings';
 import { usePublishEnabled } from '@/renderer/hooks/usePublishEnabled';
 import { SHOW_PUBLISH_COLUMN_KEY } from '@/renderer/hooks/usePublishColumnVisible';
+import { imageStatusOf } from '@/main/utils/imageStatus';
 import { ItemDetailPanel } from './ItemDetailPanel';
 import {
   byListPosition,
@@ -234,8 +235,11 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
   // publishing is optional; when it is not configured these controls describe
   // a feature this installation does not have
   const publishEnabled = usePublishEnabled() === true;
+  const photoFilterActive = (inventoryFilters.photo ?? 'any') !== 'any';
   const { statuses: publishStatuses, refresh: refreshPublishStatuses } =
-    usePublishStatuses(publishEnabled && showPublishColumn);
+    usePublishStatuses(
+      publishEnabled && (showPublishColumn || photoFilterActive),
+    );
 
   // publish state is derived from price, attributes, image and the hold-back
   // flag, so anything that edits a row can invalidate it
@@ -422,6 +426,14 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
           inventoryFilters,
           (item) => publishStatuses.byId[item.id]?.state,
           familyIndex,
+          publishStatuses.loaded
+            ? (item) =>
+                imageStatusOf(
+                  item.name,
+                  publishStatuses.imageSkus,
+                  publishStatuses.imagesManifestError,
+                )
+            : undefined,
         )
       )
         return false;
@@ -1201,13 +1213,16 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
               header: 'Publish',
               cardLabel: 'Publish',
               cardAlwaysShow: true,
-              size: 150,
+              size: 168,
               enableSorting: false,
               headerTooltip:
-                'Filter by publish state using the Filters button.',
+                'Camera icons show photograph status. Filter by photo or publish state using the Filters button.',
 
               cell: ({ row }: { row: { original: InventoryItem } }) => (
-                <PublishStatusBadge itemId={row.original.id} />
+                <PublishStatusBadge
+                  itemId={row.original.id}
+                  sku={row.original.name}
+                />
               ),
             },
           ]
@@ -1376,6 +1391,7 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
             filters={inventoryFilters}
             onChange={setInventoryFilters}
             publishEnabled={publishEnabled && showPublishColumn}
+            photoFilterEnabled={publishEnabled}
             disabled={editMode}
           />
         </>

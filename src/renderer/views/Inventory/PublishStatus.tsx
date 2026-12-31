@@ -5,6 +5,15 @@ import {
   useEffect,
   useState,
 } from 'react';
+import { Camera, CameraOff, CircleHelp } from 'lucide-react';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/renderer/shad/ui/tooltip';
+import { imageStatusOf } from '@/main/utils/imageStatus';
+import type { ImageStatus } from '@/main/utils/imageStatus';
 
 export interface ItemPublishStatus {
   id: number;
@@ -15,15 +24,18 @@ export interface ItemPublishStatus {
 /**
  * Per-item publish state, keyed by inventory id.
  *
- * The Settings panel reports that (say) seven items are not ready; it cannot
- * say *which* seven, which leaves the user comparing counts against a table by
- * hand. This fetches the same decision per item so the answer is on the row.
+ * Exists because a count tells you seven items are not ready but not *which*
+ * seven, leaving the user to guess. This fetches the same decision per item so
+ * the answer is on the row.
  *
  * Loaded on demand rather than with the inventory: it reads the images manifest
  * over the network, and most visits to this page are not about publishing.
  */
 export interface PublishStatusMap {
   byId: Record<number, ItemPublishStatus>;
+  /** SKUs the images manifest lists; photography is keyed by item name */
+  imageSkus: Set<string>;
+  imagesManifestError?: string;
   /**
    * False until the first fetch returns. Without it "no status yet" and "this
    * item is not a catalog candidate" both render as a bare dash, and most rows
@@ -32,6 +44,8 @@ export interface PublishStatusMap {
    */
   loaded: boolean;
 }
+
+const EMPTY_SKUS = new Set<string>();
 
 export const usePublishStatuses = (
   enabled: boolean,
@@ -42,6 +56,7 @@ export const usePublishStatuses = (
 } => {
   const [statuses, setStatuses] = useState<PublishStatusMap>({
     byId: {},
+    imageSkus: EMPTY_SKUS,
     loaded: false,
   });
 
@@ -52,10 +67,17 @@ export const usePublishStatuses = (
         byId: Object.fromEntries(
           (report.statuses as ItemPublishStatus[]).map((row) => [row.id, row]),
         ),
+        imageSkus: new Set(report.imageSkus ?? []),
+        imagesManifestError: report.imagesManifestError,
         loaded: true,
       });
     } catch {
-      setStatuses({ byId: {}, loaded: true });
+      setStatuses({
+        byId: {},
+        imageSkus: EMPTY_SKUS,
+        imagesManifestError: 'Could not read publish status.',
+        loaded: true,
+      });
     }
   }, []);
 
@@ -81,6 +103,7 @@ export const usePublishStatuses = (
  */
 const StatusContext = createContext<PublishStatusMap>({
   byId: {},
+  imageSkus: EMPTY_SKUS,
   loaded: false,
 });
 
@@ -94,8 +117,70 @@ const TONE: Record<ItemPublishStatus['state'], string> = {
   'not ready': 'bg-muted text-muted-foreground',
 };
 
+const PHOTO_LABEL: Record<ImageStatus, string> = {
+  photographed: 'Photographed',
+  'not photographed': 'Not photographed',
+  unknown: 'Photograph status unknown',
+};
+
+const PHOTO_TONE: Record<ImageStatus, string> = {
+  photographed: 'text-emerald-700 dark:text-emerald-400',
+  'not photographed': 'text-muted-foreground',
+  unknown: 'text-amber-700 dark:text-amber-400',
+};
+
+interface PhotoStatusIconProps {
+  sku: string;
+}
+
 /**
- * One item's publish state.
+ * Compact photograph mark for the Publish column.
+ *
+ * The words are too long for that column, so the icon carries the state and
+ * the hover text names it.
+ */
+const PhotoStatusIcon: React.FC<PhotoStatusIconProps> = ({
+  sku,
+}: PhotoStatusIconProps) => {
+  const { imageSkus, imagesManifestError, loaded } = useContext(StatusContext);
+  if (!loaded) return null;
+
+  const status = imageStatusOf(sku, imageSkus, imagesManifestError);
+  const label =
+    status === 'unknown' && imagesManifestError
+      ? `${PHOTO_LABEL.unknown}: ${imagesManifestError}`
+      : PHOTO_LABEL[status];
+  const Icon =
+    status === 'photographed'
+      ? Camera
+      : status === 'not photographed'
+      ? CameraOff
+      : CircleHelp;
+
+  return (
+    <TooltipProvider delayDuration={150}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span
+            className={`inline-flex shrink-0 ${PHOTO_TONE[status]}`}
+            aria-label={label}
+          >
+            <Icon size={14} aria-hidden />
+          </span>
+        </TooltipTrigger>
+        <TooltipContent>{label}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+};
+
+interface PublishStatusBadgeProps {
+  itemId: number;
+  sku: string;
+}
+
+/**
+ * One item's publish state, plus whether it has a photograph.
  *
  * "Ready" rather than "Published": this app knows what *would* be published,
  * not what a storefront has actually taken — that lives downstream, and
@@ -103,12 +188,13 @@ const TONE: Record<ItemPublishStatus['state'], string> = {
  *
  * The reason is written next to the state, not encoded in the colour, so it
  * survives being read without colour perception and needs no legend.
+ * Photograph status sits beside it as an icon because Ready can still mean
+ * unphotographed when publishing without pictures is allowed.
  */
-export const PublishStatusBadge: React.FC<{ itemId: number }> = ({
+export const PublishStatusBadge: React.FC<PublishStatusBadgeProps> = ({
   itemId,
-}: {
-  itemId: number;
-}) => {
+  sku,
+}: PublishStatusBadgeProps) => {
   const { byId, loaded } = useContext(StatusContext);
   const status = byId[itemId];
 
@@ -118,30 +204,33 @@ export const PublishStatusBadge: React.FC<{ itemId: number }> = ({
   if (!loaded) {
     return <span className="text-xs text-muted-foreground">checking…</span>;
   }
-  if (!status) {
-    return (
-      <span
-        className="text-xs text-muted-foreground"
-        title="Not a catalog item — it has no attributes and no price list entry"
-      >
-        not in catalog
-      </span>
-    );
-  }
+
   return (
-    <span className="flex flex-col gap-0.5">
-      <span
-        className={`w-fit rounded px-1.5 py-0.5 text-xs font-medium ${
-          TONE[status.state]
-        }`}
-      >
-        {status.state === 'ready' ? 'Ready' : status.state}
-      </span>
-      {status.blockers.length > 0 ? (
-        <span className="text-xs text-muted-foreground">
-          {status.blockers.join(', ')}
+    <span className="flex items-center gap-1.5">
+      <PhotoStatusIcon sku={sku} />
+      {status ? (
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span
+            className={`w-fit rounded px-1.5 py-0.5 text-xs font-medium ${
+              TONE[status.state]
+            }`}
+          >
+            {status.state === 'ready' ? 'Ready' : status.state}
+          </span>
+          {status.blockers.length > 0 ? (
+            <span className="text-xs text-muted-foreground">
+              {status.blockers.join(', ')}
+            </span>
+          ) : null}
         </span>
-      ) : null}
+      ) : (
+        <span
+          className="text-xs text-muted-foreground"
+          title="Not a catalog item — it has no attributes and no price list entry"
+        >
+          not in catalog
+        </span>
+      )}
     </span>
   );
 };
