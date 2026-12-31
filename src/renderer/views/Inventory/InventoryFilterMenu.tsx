@@ -21,6 +21,7 @@ import {
   type DisplayTitleFilter,
   type FamilyFilter,
   type InventoryFilters,
+  type PhotoFilter,
   type PublishFilter,
 } from './inventoryQuery';
 
@@ -39,6 +40,8 @@ interface InventoryFilterMenuProps {
   onChange: (filters: InventoryFilters) => void;
   /** publish choices are pointless when publishing is not configured */
   publishEnabled?: boolean;
+  /** photograph choices need the images manifest, which publishing configures */
+  photoFilterEnabled?: boolean;
   disabled?: boolean;
 }
 
@@ -77,6 +80,7 @@ export const InventoryFilterMenu: React.FC<InventoryFilterMenuProps> = ({
   filters,
   onChange,
   publishEnabled = false,
+  photoFilterEnabled = false,
   disabled = false,
 }: InventoryFilterMenuProps) => {
   const activeCount = countActiveInventoryFilters(filters);
@@ -176,6 +180,28 @@ export const InventoryFilterMenu: React.FC<InventoryFilterMenuProps> = ({
                 </SelectContent>
               </Select>
             </Row>
+            {photoFilterEnabled ? (
+              <Row label="Photo">
+                <Select
+                  value={filters.photo ?? 'any'}
+                  onValueChange={(v: string) =>
+                    onChange({ ...filters, photo: v as PhotoFilter })
+                  }
+                >
+                  <SelectTrigger className="h-8 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="any">Any</SelectItem>
+                    <SelectItem value="photographed">Photographed</SelectItem>
+                    <SelectItem value="not photographed">
+                      Not photographed
+                    </SelectItem>
+                    <SelectItem value="unknown">Unknown</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Row>
+            ) : null}
             {publishEnabled ? (
               <>
                 <Row label="Publish">

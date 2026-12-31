@@ -60,6 +60,7 @@ export interface ItemPublishStatus {
 
 export interface ItemPublishStatusReport {
   statuses: ItemPublishStatus[];
+  imageSkus: string[];
   imagesManifestError?: string;
 }
 
@@ -280,7 +281,11 @@ export class WebPublishService {
         ? { id: rawRow.id, state: 'ready' as const, blockers: [] }
         : { id: rawRow.id, state: 'not ready' as const, blockers };
     });
-    return { statuses, imagesManifestError };
+    return {
+      statuses,
+      imageSkus: [...imageSkus],
+      imagesManifestError,
+    };
   }
 
   public async previewCatalog(): Promise<CatalogPreview> {

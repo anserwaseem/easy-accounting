@@ -979,6 +979,7 @@ const electronHandler = {
   getItemPublishStatuses: () =>
     ipcRenderer.invoke('publish:itemStatuses') as Promise<{
       statuses: { id: number; state: string; blockers: string[] }[];
+      imageSkus: string[];
       imagesManifestError?: string;
     }>,
   previewCatalog: () =>
