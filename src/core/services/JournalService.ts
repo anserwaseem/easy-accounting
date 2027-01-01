@@ -79,8 +79,11 @@ const SQL = {
         j.narration,
         j.billNumber,
         j.discountPercentage,
-        j.invoiceId
+        j.invoiceId,
+        i.paymentPromiseCount,
+        i.paymentPromiseUnit
       FROM journal j
+      LEFT JOIN invoices i ON i.id = j.invoiceId
       JOIN journal_entry je ON j.id = je.journalId
       JOIN account a ON a.id = je.accountId
       JOIN chart c ON c.id = a.chartId
@@ -287,6 +290,8 @@ export class JournalService {
       billNumber: number | null;
       discountPercentage: number | string | null;
       invoiceId: number | null;
+      paymentPromiseCount: number | null;
+      paymentPromiseUnit: string | null;
     }>(SQL.getJournalNarrationSummariesByIdsJson, {
       journalIdsJson: JSON.stringify(unique),
       username,
@@ -305,6 +310,15 @@ export class JournalService {
       }
       if (row.invoiceId != null) {
         summary.invoiceId = row.invoiceId;
+      }
+      if (
+        row.paymentPromiseCount != null &&
+        (row.paymentPromiseUnit === 'day' ||
+          row.paymentPromiseUnit === 'week' ||
+          row.paymentPromiseUnit === 'month')
+      ) {
+        summary.paymentPromiseCount = row.paymentPromiseCount;
+        summary.paymentPromiseUnit = row.paymentPromiseUnit;
       }
       out[row.id] = summary;
     }

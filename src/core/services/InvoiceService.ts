@@ -1,5 +1,9 @@
 import { groupBy, orderBy, sumBy, toNumber, toString, uniq } from 'lodash';
 import { journalDiscountLabel } from '../../lib/journalDiscountLabel';
+import {
+  readPaymentPromise,
+  type PaymentPromiseUnit,
+} from '../../lib/paymentPromise';
 import { invoiceLineAmount } from '../../lib/invoiceLineAmount';
 import {
   InvoiceType,
@@ -124,6 +128,8 @@ type InvoiceDetailJoinedRowSqlite = InvoiceItemView & {
   invoiceHeaderAccountId?: number;
   biltyNumber?: string;
   cartons?: number | null;
+  paymentPromiseCount?: number | null;
+  paymentPromiseUnit?: PaymentPromiseUnit | null;
   createdAt?: Date;
   updatedAt?: Date;
   invoiceAccountName?: string;
@@ -172,8 +178,8 @@ const SQL = {
       WHERE invoiceType = ? AND COALESCE(isQuotation, 0) = 1
     `,
   insertInvoice: `
-      INSERT INTO invoices (date, accountId, invoiceType, totalAmount, invoiceNumber, extraDiscount, biltyNumber, cartons, extraDiscountAccountId, shippingCharges, shippingAccountId, isQuotation, isSaleReturn, sourceInvoiceId, returnReason)
-      VALUES (@date, @accountId, @invoiceType, @totalAmount, @invoiceNumber, @extraDiscount, @biltyNumber, @cartons, @extraDiscountAccountId, @shippingCharges, @shippingAccountId, @isQuotation, @isSaleReturn, @sourceInvoiceId, @returnReason)
+      INSERT INTO invoices (date, accountId, invoiceType, totalAmount, invoiceNumber, extraDiscount, biltyNumber, cartons, extraDiscountAccountId, shippingCharges, shippingAccountId, paymentPromiseCount, paymentPromiseUnit, isQuotation, isSaleReturn, sourceInvoiceId, returnReason)
+      VALUES (@date, @accountId, @invoiceType, @totalAmount, @invoiceNumber, @extraDiscount, @biltyNumber, @cartons, @extraDiscountAccountId, @shippingCharges, @shippingAccountId, @paymentPromiseCount, @paymentPromiseUnit, @isQuotation, @isSaleReturn, @sourceInvoiceId, @returnReason)
     `,
   finalizeQuotationConversion: `
       UPDATE invoices
@@ -302,6 +308,8 @@ const SQL = {
         i.accountId AS invoiceHeaderAccountId,
         i.biltyNumber,
         i.cartons,
+        i.paymentPromiseCount,
+        i.paymentPromiseUnit,
         i.createdAt,
         i.updatedAt,
         COALESCE(i.isReturned, 0) AS isReturned,
@@ -500,7 +508,9 @@ const SQL = {
         cartons = @cartons,
         extraDiscountAccountId = @extraDiscountAccountId,
         shippingCharges = @shippingCharges,
-        shippingAccountId = @shippingAccountId
+        shippingAccountId = @shippingAccountId,
+        paymentPromiseCount = @paymentPromiseCount,
+        paymentPromiseUnit = @paymentPromiseUnit
       WHERE id = @invoiceId
     `,
   // Write-path-only, unchanged by the read-side cutover: both queries below feed
@@ -1079,6 +1089,8 @@ export class InvoiceService {
         prev.shippingAccountId = cur.shippingAccountId ?? undefined;
         prev.biltyNumber = cur.biltyNumber;
         prev.cartons = cur.cartons ?? undefined;
+        prev.paymentPromiseCount = cur.paymentPromiseCount ?? undefined;
+        prev.paymentPromiseUnit = cur.paymentPromiseUnit ?? undefined;
         prev.createdAt = cur.createdAt;
         prev.updatedAt = cur.updatedAt;
         prev.extraDiscountAccountId = cur.extraDiscountAccountId ?? undefined;
@@ -1262,6 +1274,7 @@ export class InvoiceService {
         totalAmount,
         invoiceNumber: storedInvoiceNumber,
         ...charges,
+        ...InvoiceService.bindPaymentPromise(invoiceType, saleInvoice, false),
         isQuotation: 0,
         ...saleReturnColumns,
       });
@@ -1329,6 +1342,7 @@ export class InvoiceService {
         totalAmount,
         invoiceNumber: storedInvoiceNumber,
         ...charges,
+        ...InvoiceService.bindPaymentPromise(invoiceType, saleInvoice, false),
         isQuotation: 0,
         ...saleReturnColumns,
       });
@@ -1448,6 +1462,7 @@ export class InvoiceService {
         totalAmount,
         invoiceNumber: placeholder,
         ...charges,
+        ...InvoiceService.bindPaymentPromise(invoiceType, invoice, true),
         isQuotation: 1,
         isSaleReturn: 0,
         sourceInvoiceId: null,
@@ -1467,6 +1482,7 @@ export class InvoiceService {
         totalAmount,
         invoiceNumber: placeholder,
         ...charges,
+        ...InvoiceService.bindPaymentPromise(invoiceType, invoice, true),
         isQuotation: 1,
         isSaleReturn: 0,
         sourceInvoiceId: null,
@@ -1521,6 +1537,11 @@ export class InvoiceService {
       accountId: primaryAccountId,
       totalAmount,
       ...charges,
+      ...InvoiceService.bindPaymentPromise(
+        h.invoiceType as InvoiceType,
+        invoice,
+        true,
+      ),
     });
 
     await this.persistInvoiceLineItemsWithoutInventory(invoiceId, invoice);
@@ -1635,6 +1656,8 @@ export class InvoiceService {
       shippingAccountId: view.shippingAccountId ?? undefined,
       biltyNumber: view.biltyNumber,
       cartons: view.cartons,
+      paymentPromiseCount: view.paymentPromiseCount ?? undefined,
+      paymentPromiseUnit: view.paymentPromiseUnit ?? undefined,
       accountMapping,
       invoiceItems,
     };
@@ -2040,6 +2063,12 @@ export class InvoiceService {
       accountId: primaryAccountId,
       totalAmount,
       ...charges,
+      ...InvoiceService.bindPaymentPromise(
+        invoiceType,
+        invoice,
+        false,
+        Boolean(editingSaleReturn),
+      ),
     });
 
     await this.persistInvoiceItemsAndInventory(invoiceType, invoiceId, invoice);
@@ -2977,6 +3006,37 @@ export class InvoiceService {
         toNumber(invoice.shippingAccountId) > 0
           ? cast(toNumber(invoice.shippingAccountId))
           : null,
+    };
+  }
+
+  /** posted sales keep a complete promise; every other document stores none */
+  private static bindPaymentPromise(
+    invoiceType: InvoiceType,
+    invoice: Invoice,
+    isQuotation: boolean,
+    isSaleReturn = Boolean(invoice.isSaleReturn),
+  ): {
+    paymentPromiseCount: number | null;
+    paymentPromiseUnit: PaymentPromiseUnit | null;
+  } {
+    const empty = {
+      paymentPromiseCount: null,
+      paymentPromiseUnit: null,
+    };
+    if (invoiceType !== InvoiceType.Sale || isQuotation || isSaleReturn) {
+      return empty;
+    }
+    const promise = readPaymentPromise(
+      invoice.paymentPromiseCount,
+      invoice.paymentPromiseUnit,
+    );
+    if (promise === 'incomplete') {
+      raise('Enter both how many and the unit for Will pay in.');
+    }
+    if (promise == null || promise === 'incomplete') return empty;
+    return {
+      paymentPromiseCount: promise.count,
+      paymentPromiseUnit: promise.unit,
     };
   }
 

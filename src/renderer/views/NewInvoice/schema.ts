@@ -3,6 +3,10 @@ import type { Invoice, InventoryItem } from 'types';
 import { InvoiceType } from 'types';
 import { z } from 'zod';
 import { toLocalNoonIsoString } from '@/renderer/lib/localDate';
+import {
+  PAYMENT_PROMISE_UNITS,
+  readPaymentPromise,
+} from '@/lib/paymentPromise';
 
 export interface NewInvoiceSchemaOptions {
   invoiceType: InvoiceType;
@@ -31,6 +35,8 @@ export const getDefaultFormValues = (invoiceType: InvoiceType): Invoice => ({
   invoiceType,
   biltyNumber: '',
   cartons: 0,
+  paymentPromiseCount: undefined,
+  paymentPromiseUnit: undefined,
   accountMapping: {
     singleAccountId: -1,
     multipleAccountIds: [],
@@ -82,6 +88,14 @@ export const buildNewInvoiceFormSchema = (
           .number()
           .nonnegative('Cartons must be greater than 0')
           .optional(),
+        paymentPromiseCount: z
+          .union([z.literal(''), z.number()])
+          .optional()
+          .nullable(),
+        paymentPromiseUnit: z
+          .union([z.literal(''), z.enum(PAYMENT_PROMISE_UNITS)])
+          .optional()
+          .nullable(),
         extraDiscount: z.coerce
           .number()
           .nonnegative('Extra Discount must be greater than 0'),
@@ -320,6 +334,19 @@ export const buildNewInvoiceFormSchema = (
             path: ['extraDiscountAccountId'],
           });
         }
+      })
+      // will pay in is optional, but a count without a unit (or the reverse) cannot be stored
+      .superRefine((data, ctx) => {
+        const promise = readPaymentPromise(
+          data.paymentPromiseCount,
+          data.paymentPromiseUnit,
+        );
+        if (promise !== 'incomplete') return;
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Enter both how many and the unit, or leave both blank',
+          path: ['paymentPromiseCount'],
+        });
       })
       // shipping is one amount on the bill. a single account bears it implicitly.
       // a split bill must name which account the freight is added to.

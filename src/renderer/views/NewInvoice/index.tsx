@@ -94,6 +94,7 @@ import { handleFormEnterKeyDown } from '@/renderer/lib/formUtils';
 import { AddInvoiceNumber } from './components/addInvoiceNumber';
 import { CustomerSectionsBlock } from './components/CustomerSectionsBlock';
 import { DateConfirmationDialog } from './components/DateConfirmationDialog';
+import { PaymentPromiseFields } from './components/PaymentPromiseFields';
 import {
   scheduleDateFieldFocusAfterPartySelect,
   scheduleItemFieldFocusAfterNewRow,
@@ -2623,6 +2624,9 @@ const NewInvoicePage: React.FC<NewInvoiceProps> = ({
                         )}
                       </div>
                     )}
+                    {isSale && !isQuotationFlow && !isSaleReturnDocument ? (
+                      <PaymentPromiseFields form={form} />
+                    ) : null}
                   </div>
                 </section>
               </div>

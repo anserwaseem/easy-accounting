@@ -213,6 +213,8 @@ export const useEditInvoiceHydration = ({
         invoiceType,
         biltyNumber: inv.biltyNumber != null ? String(inv.biltyNumber) : '',
         cartons: inv.cartons ?? 0,
+        paymentPromiseCount: inv.paymentPromiseCount ?? undefined,
+        paymentPromiseUnit: inv.paymentPromiseUnit ?? undefined,
         accountMapping,
       });
 

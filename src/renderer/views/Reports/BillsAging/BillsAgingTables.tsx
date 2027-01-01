@@ -26,6 +26,8 @@ import {
   getLocalizedDisplayDateParts,
 } from '@/lib/displayDate';
 import { DateCell } from '@/renderer/components/common/DateCell';
+import { BillDateWithDue } from './BillDateWithDue';
+import { formatPaymentPromiseDue } from '@/lib/paymentPromise';
 import { useIsMobile } from '@/renderer/hooks/useIsMobile';
 import type { BillReceipt, BillsAging, BillsAgingAccount } from './types';
 import {
@@ -400,6 +402,11 @@ const AccountCard: FC<AccountCardProps> = React.memo(
                 {visibleBills.map((bill) => {
                   const linesOpen =
                     bill.invoiceId != null && openInvoiceId === bill.invoiceId;
+                  const due = formatPaymentPromiseDue(
+                    bill.paymentPromiseCount,
+                    bill.paymentPromiseUnit,
+                    language,
+                  );
                   return (
                     <div
                       key={`${account.accountId}-${bill.billNumber}-${bill.billDate}`}
@@ -444,6 +451,11 @@ const AccountCard: FC<AccountCardProps> = React.memo(
                               language={language}
                             />
                           </p>
+                          {due ? (
+                            <p className="text-xs text-muted-foreground">
+                              {due}
+                            </p>
+                          ) : null}
                           {bill.tierBreakdown ? (
                             <p className="mt-1 whitespace-pre-line text-xs text-muted-foreground">
                               {bill.tierBreakdown}
@@ -513,7 +525,7 @@ const AccountCard: FC<AccountCardProps> = React.memo(
                     <TableCell className="w-[100px] align-bottom">
                       {labels.billPercent}
                     </TableCell>
-                    <TableCell className="w-[120px] align-bottom">
+                    <TableCell className="w-[140px] align-bottom">
                       {labels.billDate}
                     </TableCell>
                     <TableCell className="w-[120px] text-right align-bottom">
@@ -592,8 +604,10 @@ const AccountCard: FC<AccountCardProps> = React.memo(
                             {formatJournalDiscountLabel(bill.billPercentage)}
                           </TableCell>
                           <TableCell className="align-bottom">
-                            <DateCell
-                              value={bill.billDate}
+                            <BillDateWithDue
+                              billDate={bill.billDate}
+                              paymentPromiseCount={bill.paymentPromiseCount}
+                              paymentPromiseUnit={bill.paymentPromiseUnit}
                               language={language}
                             />
                           </TableCell>

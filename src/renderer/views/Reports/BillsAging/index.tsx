@@ -94,6 +94,7 @@ import {
   billsAgingLabels,
   type BillsAgingLanguage,
 } from './billsAgingLabels';
+import { formatPaymentPromiseDue } from '@/lib/paymentPromise';
 import { localizedLabel } from '@/lib/localizedLabel';
 
 type BillsAgingExportRow = {
@@ -178,10 +179,16 @@ export const buildBillsAgingExportPayload = (
         : undefined,
       billNumber: row.billNumber,
       tierBreakdown: row.tierBreakdown,
-      billDate:
-        row.billDate === '-'
-          ? '-'
-          : formatLocalizedDisplayDate(row.billDate, language),
+      billDate: (() => {
+        if (row.billDate === '-') return '-';
+        const dateText = formatLocalizedDisplayDate(row.billDate, language);
+        const due = formatPaymentPromiseDue(
+          row.paymentPromiseCount,
+          row.paymentPromiseUnit,
+          language,
+        );
+        return due ? `${dateText}\n${due}` : dateText;
+      })(),
       billPercentage: formatJournalDiscountLabel(row.billPercentage),
       balance: row.balance,
       daysStatus: daysStatusText,

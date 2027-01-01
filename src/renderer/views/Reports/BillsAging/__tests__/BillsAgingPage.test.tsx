@@ -135,6 +135,52 @@ describe('BillsAgingPage customer-first filters', () => {
     );
   });
 
+  it('puts the payment promise under the bill date in the export', () => {
+    const payload = buildBillsAgingExportPayload(
+      {
+        headName: HEAD,
+        asOfDate: '2026-06-01',
+        accounts: [
+          {
+            accountId: 1,
+            accountName: 'Customer',
+            accountCode: 'C1',
+            bills: [
+              {
+                billNumber: '12',
+                billPercentage: '-',
+                billDate: '2026-01-01',
+                paymentPromiseCount: 3,
+                paymentPromiseUnit: 'month',
+                billAmount: 100,
+                receipts: [],
+                finalBalance: 100,
+                daysStatus: {
+                  isFullyPaid: false,
+                  days: 10,
+                  months: 0,
+                  remainingDays: 10,
+                },
+              },
+            ],
+            unallocatedReceipts: [],
+            totalBillAmount: 100,
+            totalReceived: 0,
+            totalOutstanding: 100,
+            totalUnallocated: 0,
+          },
+        ],
+      },
+      {
+        hideZero: false,
+        hideStatus: true,
+        selectedHead: HEAD,
+      },
+    );
+
+    expect(payload.rows[0].billDate).toContain('due: 3 months');
+  });
+
   it('exports Combined titles and tier breakdowns', () => {
     const payload = buildBillsAgingExportPayload(
       {

@@ -313,6 +313,8 @@ export const useBillsAging = () => {
               summary?.invoiceId != null && summary.invoiceId > 0
                 ? summary.invoiceId
                 : undefined;
+            const paymentPromiseCount = summary?.paymentPromiseCount ?? null;
+            const paymentPromiseUnit = summary?.paymentPromiseUnit ?? null;
             const billDate = (entries as LedgerView[])[0].date; // use first entry date
             const billAmount = sumBy(entries as LedgerView[], 'debit');
 
@@ -320,6 +322,8 @@ export const useBillsAging = () => {
               billNumber,
               billPercentage,
               invoiceId,
+              paymentPromiseCount,
+              paymentPromiseUnit,
               billDate,
               billAmount,
               receipts: [],
