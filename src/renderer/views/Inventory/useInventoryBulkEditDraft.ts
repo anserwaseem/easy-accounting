@@ -46,6 +46,12 @@ interface UseInventoryBulkEditDraftResult {
   ) => InventoryItem[];
   /** sync check without setState — Save enable before blur flush */
   getDirtyCountSnapshot: () => number;
+  /** write one value onto every listed row, then remount cells from the draft */
+  fillColumn: (
+    inventoryIds: readonly number[],
+    col: InventoryBulkEditCol,
+    raw: string,
+  ) => void;
 }
 
 export const useInventoryBulkEditDraft = (
@@ -148,6 +154,22 @@ export const useInventoryBulkEditDraft = (
     [],
   );
 
+  const fillColumn = useCallback(
+    (
+      inventoryIds: readonly number[],
+      col: InventoryBulkEditCol,
+      raw: string,
+    ) => {
+      inventoryIds.forEach((inventoryId) => {
+        writeDraftField(inventoryId, col, raw);
+      });
+      flushDirtyCount();
+      // cells keep the value they mounted with; bump so they reread the draft
+      setEditSessionKey((k) => k + 1);
+    },
+    [flushDirtyCount, writeDraftField],
+  );
+
   const getCellDefaultValue = useCallback(
     (row: InventoryItem, col: InventoryBulkEditCol) => {
       if (!originalsRef.current.has(row.id)) {
@@ -246,5 +268,6 @@ export const useInventoryBulkEditDraft = (
     buildPatches,
     applyPatchesLocally,
     getDirtyCountSnapshot,
+    fillColumn,
   };
 };

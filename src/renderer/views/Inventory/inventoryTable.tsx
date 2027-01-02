@@ -65,6 +65,8 @@ import { InventoryBulkBoolCell } from './InventoryBulkBoolCell';
 import { InventoryBulkFamilyCell } from './InventoryBulkFamilyCell';
 import { InventoryBulkEditToolbar } from './InventoryBulkEditToolbar';
 import { InventoryBulkEditSaveSummary } from './InventoryBulkEditSaveSummary';
+import { InventoryBulkEditHeader } from './InventoryBulkEditHeader';
+import { InventoryBulkFillDialog } from './InventoryBulkFillDialog';
 import {
   buildBulkEditChangeSummary,
   buildInventoryBulkEditCols,
@@ -74,6 +76,7 @@ import {
   getRowListPrice,
   priceListCol,
   attributeCol,
+  parseFamilyParentInput,
   type BulkEditChangeSummary,
   type InventoryBulkEditCol,
 } from './inventoryBulkEdit';
@@ -318,12 +321,22 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
     getCellDefaultValue,
     buildPatches,
     applyPatchesLocally,
+    fillColumn,
   } = bulkEdit;
+  const [fillTarget, setFillTarget] = useState<{
+    col: InventoryBulkEditCol;
+    label: string;
+  } | null>(null);
 
   useEffect(() => {
     // lock filters for whole edit session (not only after first dirty flush)
     onBulkEditActiveChange?.(editMode);
   }, [editMode, onBulkEditActiveChange]);
+
+  useEffect(() => {
+    // close a leftover fill dialog if the session ends underneath it
+    if (!editMode) setFillTarget(null);
+  }, [editMode]);
 
   useEffect(() => {
     let cancelled = false;
@@ -678,6 +691,65 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
     enterEditMode(inventoryRef.current ?? []);
   }, [enterEditMode]);
 
+  const handleOpenFill = useCallback(
+    (col: InventoryBulkEditCol, label: string) => {
+      setFillTarget({ col, label });
+    },
+    [],
+  );
+
+  const fillVisibleRows = viewRowsRef.current;
+  const fillSkippedHeadCount =
+    fillTarget?.col === 'parentId'
+      ? fillVisibleRows.filter(
+          (item) => (familyIndex.childCountByHeadId.get(item.id) ?? 0) > 0,
+        ).length
+      : 0;
+  const fillRowCount = Math.max(
+    fillVisibleRows.length - fillSkippedHeadCount,
+    0,
+  );
+  const fillFamilyOptions = useMemo(
+    () => [
+      { id: 0, name: 'Stand alone', childCount: 0 },
+      ...familyHeadCandidates,
+    ],
+    [familyHeadCandidates],
+  );
+  const fillAttributeValueType = fillTarget
+    ? attributeDefs.find((def) => `attr:${def.key}` === fillTarget.col)
+        ?.valueType
+    : undefined;
+
+  const handleApplyFill = useCallback(
+    (value: string) => {
+      if (!fillTarget) return;
+      const ids = viewRowsRef.current
+        .filter((item) => {
+          if (fillTarget.col !== 'parentId') return true;
+          return (familyIndex.childCountByHeadId.get(item.id) ?? 0) === 0;
+        })
+        .map((item) => item.id);
+      fillColumn(ids, fillTarget.col, value);
+    },
+    [familyIndex.childCountByHeadId, fillColumn, fillTarget],
+  );
+
+  const bulkHeader = useCallback(
+    (label: string, col: InventoryBulkEditCol) => () =>
+      editMode ? (
+        <InventoryBulkEditHeader
+          label={label}
+          col={col}
+          disabled={viewRowsRef.current.length === 0}
+          onFill={handleOpenFill}
+        />
+      ) : (
+        label
+      ),
+    [editMode, handleOpenFill],
+  );
+
   const performDiscard = useCallback(() => {
     discardDraft();
     exitEditMode();
@@ -774,14 +846,44 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
   }, [attributeDefs, buildPatches, exitEditMode, flushDirtyCount]);
 
   const handleShortcutSave = useCallback(() => {
-    if (!editMode || saving || showSaveConfirm || showDiscardConfirm) return;
+    if (
+      !editMode ||
+      saving ||
+      showSaveConfirm ||
+      showDiscardConfirm ||
+      fillTarget !== null
+    ) {
+      return;
+    }
     handleSave();
-  }, [editMode, handleSave, saving, showDiscardConfirm, showSaveConfirm]);
+  }, [
+    editMode,
+    fillTarget,
+    handleSave,
+    saving,
+    showDiscardConfirm,
+    showSaveConfirm,
+  ]);
 
   const handleShortcutDiscard = useCallback(() => {
-    if (!editMode || saving || showSaveConfirm || showDiscardConfirm) return;
+    if (
+      !editMode ||
+      saving ||
+      showSaveConfirm ||
+      showDiscardConfirm ||
+      fillTarget !== null
+    ) {
+      return;
+    }
     handleDiscard();
-  }, [editMode, handleDiscard, saving, showDiscardConfirm, showSaveConfirm]);
+  }, [
+    editMode,
+    fillTarget,
+    handleDiscard,
+    saving,
+    showDiscardConfirm,
+    showSaveConfirm,
+  ]);
 
   useCmdOrCtrlShortcut('s', handleShortcutSave);
   useEscapeKey(handleShortcutDiscard, editMode);
@@ -824,7 +926,7 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
         ? [
             {
               accessorKey: 'listPosition',
-              header: 'List #',
+              header: bulkHeader('List #', 'listPosition'),
               headerTooltip: 'Catalog list order (nulls sort last).',
               // the catalog number says which item this is, so it rides
               // the muted line under the name
@@ -877,7 +979,7 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
         ? [
             {
               id: 'family',
-              header: 'Family',
+              header: bulkHeader('Family', 'parentId'),
               headerTooltip:
                 'Heads show variant count; variants show their assigned head. Own head means no parent is assigned.',
               size: 130,
@@ -897,11 +999,18 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
                       </span>
                     );
                   }
+                  const draftParent = parseFamilyParentInput(
+                    getCellDefaultValue(row.original, 'parentId'),
+                  );
                   return (
                     <InventoryBulkFamilyCell
                       key={`${editSessionKey}:${row.original.id}`}
                       inventoryId={row.original.id}
-                      parentId={row.original.parentId ?? null}
+                      parentId={
+                        draftParent.ok
+                          ? draftParent.value
+                          : row.original.parentId ?? null
+                      }
                       options={[
                         { id: 0, name: 'Stand alone', childCount: 0 },
                         ...familyHeadCandidates.filter(
@@ -943,7 +1052,7 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
         ? [
             {
               accessorKey: 'description',
-              header: 'Description',
+              header: bulkHeader('Description', 'description'),
               size: 240,
               enableSorting: !editMode,
 
@@ -978,7 +1087,7 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
         ? [
             {
               accessorKey: 'descriptionUrdu',
-              header: 'Description (Urdu)',
+              header: bulkHeader('Description (Urdu)', 'descriptionUrdu'),
               size: 200,
               enableSorting: !editMode,
 
@@ -1068,7 +1177,7 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
         : []),
       {
         accessorKey: 'price',
-        header: 'Price',
+        header: bulkHeader('Price', 'price'),
         size: 100,
         enableSorting: !editMode,
 
@@ -1093,7 +1202,7 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
         const col = priceListCol(list.id);
         return {
           id: col,
-          header: list.name,
+          header: bulkHeader(list.name, col),
           headerTooltip: `Price on the "${list.name}" price list. Blank means this item is not priced on it.`,
           size: 96,
           enableSorting: !editMode,
@@ -1134,8 +1243,8 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
         const header = def.unit ? `${def.label} (${def.unit})` : def.label;
         return {
           id: col,
-          header,
-          size: def.valueType === 'bool' ? 72 : 110,
+          header: bulkHeader(header, col),
+          size: def.valueType === 'bool' ? (editMode ? 96 : 72) : 110,
           enableSorting: !editMode,
           sortingFn: createAttributeSortingFn(def),
           accessorFn: (item) =>
@@ -1349,6 +1458,7 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
     publishStatuses,
     expandedIds,
     toggleExpanded,
+    bulkHeader,
   ]);
 
   // the panel lists every active attribute and price list the item has a value
@@ -1476,6 +1586,19 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
         open={historyOpen}
         onOpenChange={setHistoryOpen}
         item={historyItem}
+      />
+      <InventoryBulkFillDialog
+        open={fillTarget !== null}
+        col={fillTarget?.col ?? null}
+        label={fillTarget?.label ?? ''}
+        rowCount={fillRowCount}
+        skippedHeadCount={fillSkippedHeadCount}
+        attributeValueType={fillAttributeValueType}
+        familyOptions={fillFamilyOptions}
+        onOpenChange={(open) => {
+          if (!open) setFillTarget(null);
+        }}
+        onApply={handleApplyFill}
       />
       <ConfirmDialog
         open={showDiscardConfirm}

@@ -749,3 +749,60 @@ export const changedListPrices = (
         price !== stored && (price === null || Number.isFinite(price)),
     )
     .map(({ priceListId, price }) => ({ priceListId, price }));
+
+/**
+ * normalises a fill-visible value the same way Save will parse it, so the
+ * remounted cells show the value that will actually be written.
+ */
+export const validateBulkFillValue = (
+  col: InventoryBulkEditCol,
+  raw: string,
+  attributeValueType?: AttributeDefinition['valueType'],
+): { ok: true; value: string } | { ok: false; error: string } => {
+  if (col === 'price') {
+    const parsed = parsePriceInput(raw);
+    if (!parsed.ok) return parsed;
+    return { ok: true, value: String(parsed.value) };
+  }
+  if (col === 'listPosition') {
+    const parsed = parseListPositionInput(raw);
+    if (!parsed.ok) return parsed;
+    return {
+      ok: true,
+      value: parsed.value == null ? '' : String(parsed.value),
+    };
+  }
+  if (col === 'parentId') {
+    const parsed = parseFamilyParentInput(raw);
+    if (!parsed.ok) return parsed;
+    return {
+      ok: true,
+      value: parsed.value == null ? '' : String(parsed.value),
+    };
+  }
+  if (col === 'description' || col === 'descriptionUrdu') {
+    return { ok: true, value: raw };
+  }
+  if (priceListIdOfCol(col) !== null) {
+    const parsed = parseListPriceInput(raw);
+    if (!parsed.ok) return parsed;
+    return {
+      ok: true,
+      value: parsed.value == null ? '' : String(parsed.value),
+    };
+  }
+  if (attributeKeyOfCol(col) !== null) {
+    if (attributeValueType === 'bool') {
+      return { ok: true, value: raw === 'true' ? 'true' : '' };
+    }
+    if (attributeValueType === 'number' && raw.trim() !== '') {
+      const n = Number(raw.trim());
+      if (!Number.isFinite(n)) {
+        return { ok: false, error: 'Must be a number' };
+      }
+      return { ok: true, value: String(n) };
+    }
+    return { ok: true, value: raw.trim() };
+  }
+  return { ok: false, error: 'This column cannot be filled' };
+};
