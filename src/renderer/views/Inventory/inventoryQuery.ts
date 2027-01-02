@@ -33,6 +33,28 @@ export const formatAttributeValue = (value: unknown): string => {
   return String(value);
 };
 
+/** attribute values are stored as JSON, so normalise everything to a string for editing */
+export const attributeInputValue = (value: unknown): string => {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'boolean') return value ? 'true' : '';
+  return String(value);
+};
+
+/** converts an edited string back to the type the definition declares */
+export const coerceAttributeValue = (
+  raw: string,
+  valueType: AttributeDefinition['valueType'],
+): unknown => {
+  const trimmed = raw.trim();
+  if (trimmed === '') return '';
+  if (valueType === 'number') {
+    const n = Number(trimmed);
+    return Number.isFinite(n) ? n : trimmed;
+  }
+  if (valueType === 'bool') return true;
+  return trimmed;
+};
+
 /**
  * Compares two raw attribute values of a known type.
  * Unset always sorts last, in both directions, matching the nulls-last

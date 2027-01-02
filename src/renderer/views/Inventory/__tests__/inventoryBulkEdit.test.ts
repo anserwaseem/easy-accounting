@@ -1,4 +1,4 @@
-import type { InventoryItem } from 'types';
+import type { AttributeDefinition, InventoryItem } from 'types';
 import {
   buildBulkEditChangeSummary,
   buildBulkPriceListPatches,
@@ -14,6 +14,8 @@ import {
   priceListIdOfCol,
   parseListPriceInput,
   buildInventoryBulkEditCols,
+  attributeCol,
+  attributeKeyOfCol,
 } from '../inventoryBulkEdit';
 
 const row = (
@@ -29,6 +31,7 @@ const row = (
   itemTypeName: partial.itemTypeName ?? null,
   listPosition: partial.listPosition ?? null,
   parentId: partial.parentId ?? null,
+  attributes: partial.attributes,
 });
 
 describe('inventoryBulkEdit parsers', () => {
@@ -377,5 +380,143 @@ describe('price list columns', () => {
     );
     expect(built.ok).toBe(false);
     expect(built.ok ? '' : built.error).toContain('S-23-G');
+  });
+});
+
+describe('attribute columns', () => {
+  const binding: AttributeDefinition = {
+    id: 1,
+    key: 'binding',
+    label: 'Binding',
+    unit: null,
+    valueType: 'text',
+    sortOrder: 1,
+    isActive: 1,
+    isPublic: 1,
+  };
+  const pages: AttributeDefinition = {
+    ...binding,
+    id: 2,
+    key: 'pages',
+    label: 'Pages',
+    valueType: 'number',
+  };
+  const tajweedi: AttributeDefinition = {
+    ...binding,
+    id: 3,
+    key: 'tajweedi',
+    label: 'Tajweedi',
+    valueType: 'bool',
+  };
+  const defs = [binding, pages, tajweedi];
+
+  const attrRow = (over: Partial<InventoryItem> = {}): InventoryItem =>
+    row({
+      id: 1,
+      name: 'S-23-G',
+      attributes: { binding: 'Hardcover', pages: 16, colour: 'gold' },
+      ...over,
+    });
+
+  it('builds and parses the column id', () => {
+    expect(attributeCol('binding')).toBe('attr:binding');
+    expect(attributeKeyOfCol('attr:binding')).toBe('binding');
+    expect(attributeKeyOfCol('price')).toBeNull();
+  });
+
+  it('appends visible attribute columns after price lists', () => {
+    expect(
+      buildInventoryBulkEditCols({
+        showListPosition: false,
+        showDescription: false,
+        showDescriptionUrdu: false,
+        priceListIds: [4],
+        attributeKeys: ['binding', 'pages'],
+      }),
+    ).toEqual(['price', 'list:4', 'attr:binding', 'attr:pages']);
+  });
+
+  it('shows the stored attribute, or blank when unset', () => {
+    expect(getDraftDisplayValue(attrRow(), 'attr:binding', undefined)).toBe(
+      'Hardcover',
+    );
+    expect(getDraftDisplayValue(attrRow(), 'attr:tajweedi', undefined)).toBe(
+      '',
+    );
+    expect(
+      getDraftDisplayValue(
+        attrRow({ attributes: { tajweedi: true } }),
+        'attr:tajweedi',
+        undefined,
+      ),
+    ).toBe('true');
+  });
+
+  it('marks a row dirty only when an attribute actually changes', () => {
+    expect(
+      isDraftRowDirty(
+        attrRow(),
+        { attributes: { binding: 'Hardcover' } },
+        defs,
+      ),
+    ).toBe(false);
+    expect(
+      isDraftRowDirty(attrRow(), { attributes: { binding: 'Flexi' } }, defs),
+    ).toBe(true);
+    expect(
+      isDraftRowDirty(attrRow(), { attributes: { binding: '' } }, defs),
+    ).toBe(true);
+    expect(
+      isDraftRowDirty(attrRow(), { attributes: { pages: '16.0' } }, defs),
+    ).toBe(false);
+  });
+
+  it('emits only changed keys and leaves other stored attributes alone', () => {
+    const built = buildBulkPriceListPatches(
+      new Map([[1, attrRow()]]),
+      new Map([
+        [
+          1,
+          { attributes: { binding: 'Flexi', pages: '16', tajweedi: 'true' } },
+        ],
+      ]),
+      defs,
+    );
+    if (!built.ok) throw new Error(built.error);
+    expect(built.patches[0].attributes).toEqual({
+      binding: 'Flexi',
+      tajweedi: true,
+    });
+    expect(built.patches[0].price).toBe(10);
+  });
+
+  it('emits null to clear an attribute', () => {
+    const built = buildBulkPriceListPatches(
+      new Map([[1, attrRow()]]),
+      new Map([[1, { attributes: { binding: '' } }]]),
+      defs,
+    );
+    if (!built.ok) throw new Error(built.error);
+    expect(built.patches[0].attributes).toEqual({ binding: null });
+  });
+
+  it('labels the save summary with attribute names', () => {
+    const originals = new Map([[1, attrRow()]]);
+    const built = buildBulkPriceListPatches(
+      originals,
+      new Map([[1, { attributes: { binding: 'Flexi' } }]]),
+      defs,
+    );
+    if (!built.ok) throw new Error(built.error);
+    const summary = buildBulkEditChangeSummary(
+      originals,
+      built.patches,
+      undefined,
+      defs,
+    );
+    expect(summary.hasAttributeChanges).toBe(true);
+    expect(summary.rows[0].attributeChanges).toEqual([
+      { key: 'binding', label: 'Binding', from: 'Hardcover', to: 'Flexi' },
+    ]);
   });
 });

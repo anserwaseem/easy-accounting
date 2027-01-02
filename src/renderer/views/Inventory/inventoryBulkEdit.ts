@@ -1,9 +1,19 @@
-import type { BulkPriceListPositionPatch, InventoryItem } from 'types';
+import type {
+  AttributeDefinition,
+  BulkPriceListPositionPatch,
+  InventoryItem,
+} from 'types';
+import {
+  attributeInputValue,
+  coerceAttributeValue,
+  formatAttributeValue,
+} from './inventoryQuery';
 
 /**
  * Editable columns. Beyond the base price and list #, each active price list
  * contributes a column identified as `list:<priceListId>` so a business can
- * maintain several named prices per item without a code change.
+ * maintain several named prices per item without a code change. Visible
+ * custom attributes use `attr:<key>` the same way.
  */
 export type InventoryBulkEditCol =
   | 'price'
@@ -11,7 +21,8 @@ export type InventoryBulkEditCol =
   | 'parentId'
   | 'description'
   | 'descriptionUrdu'
-  | `list:${number}`;
+  | `list:${number}`
+  | `attr:${string}`;
 
 export interface InventoryBulkEditDraftFields {
   price?: string;
@@ -21,6 +32,8 @@ export interface InventoryBulkEditDraftFields {
   descriptionUrdu?: string;
   /** keyed by price list id, as typed */
   listPrices?: Record<number, string>;
+  /** keyed by attribute definition key, as typed */
+  attributes?: Record<string, string>;
 }
 
 /** Builds the column id for a price list. */
@@ -32,6 +45,47 @@ export const priceListIdOfCol = (col: InventoryBulkEditCol): number | null => {
   if (!col.startsWith('list:')) return null;
   const id = Number(col.slice('list:'.length));
   return Number.isFinite(id) ? id : null;
+};
+
+/** Builds the column id for a custom attribute. */
+export const attributeCol = (key: string): InventoryBulkEditCol =>
+  `attr:${key}`;
+
+/** Extracts the attribute key from a column id, or null for other columns. */
+export const attributeKeyOfCol = (col: InventoryBulkEditCol): string | null => {
+  if (!col.startsWith('attr:')) return null;
+  const key = col.slice('attr:'.length);
+  return key === '' ? null : key;
+};
+
+const attributeDefByKey = (
+  definitions: readonly AttributeDefinition[] | undefined,
+  key: string,
+): AttributeDefinition | undefined =>
+  definitions?.find((def) => def.key === key);
+
+/** stored value after coercing the typed draft, or null when cleared */
+export const parseAttributeInput = (
+  raw: string,
+  valueType: AttributeDefinition['valueType'] = 'text',
+): unknown | null => {
+  const coerced = coerceAttributeValue(raw, valueType);
+  return coerced === '' ? null : coerced;
+};
+
+const storedAttributeValue = (
+  row: InventoryItem,
+  key: string,
+): unknown | null => {
+  const value = row.attributes?.[key];
+  if (value === null || value === undefined || value === '') return null;
+  return value;
+};
+
+const attributesEqual = (a: unknown | null, b: unknown | null): boolean => {
+  if (a === b) return true;
+  if (a == null || b == null) return false;
+  return String(a) === String(b);
 };
 
 /** A list price as stored, or null when the item is not priced on that list. */
@@ -70,6 +124,7 @@ export const buildInventoryBulkEditCols = (options: {
   showDescription: boolean;
   showDescriptionUrdu: boolean;
   priceListIds: number[];
+  attributeKeys?: string[];
 }): InventoryBulkEditCol[] => {
   const cols: InventoryBulkEditCol[] = [];
   if (options.showListPosition) cols.push('listPosition');
@@ -77,6 +132,7 @@ export const buildInventoryBulkEditCols = (options: {
   if (options.showDescriptionUrdu) cols.push('descriptionUrdu');
   cols.push('price');
   options.priceListIds.forEach((id) => cols.push(priceListCol(id)));
+  (options.attributeKeys ?? []).forEach((key) => cols.push(attributeCol(key)));
   return cols;
 };
 
@@ -129,6 +185,13 @@ export const getDraftDisplayValue = (
       ? typed
       : formatListPriceDisplay(getRowListPrice(row, priceListId));
   }
+  const attributeKey = attributeKeyOfCol(col);
+  if (attributeKey !== null) {
+    const typed = draft?.attributes?.[attributeKey];
+    return typed !== undefined
+      ? typed
+      : attributeInputValue(row.attributes?.[attributeKey]);
+  }
   return draft?.listPosition !== undefined
     ? draft.listPosition
     : formatListPositionDisplay(row.listPosition);
@@ -169,6 +232,7 @@ export const parsePriceInput = (
 export const isDraftRowDirty = (
   row: InventoryItem,
   draft: InventoryBulkEditDraftFields | undefined,
+  attributeDefs?: readonly AttributeDefinition[],
 ): boolean => {
   if (!draft) return false;
   if (draft.price !== undefined) {
@@ -206,17 +270,26 @@ export const isDraftRowDirty = (
       if (!parsed.ok || parsed.value !== original) return true;
     }
   }
+  if (draft.attributes) {
+    for (const [key, raw] of Object.entries(draft.attributes)) {
+      const valueType =
+        attributeDefByKey(attributeDefs, key)?.valueType ?? 'text';
+      const next = parseAttributeInput(raw, valueType);
+      if (!attributesEqual(next, storedAttributeValue(row, key))) return true;
+    }
+  }
   return false;
 };
 
 export const countDirtyDraftRows = (
   originalsById: Map<number, InventoryItem>,
   draftById: Map<number, InventoryBulkEditDraftFields>,
+  attributeDefs?: readonly AttributeDefinition[],
 ): number => {
   let count = 0;
   draftById.forEach((draft, id) => {
     const row = originalsById.get(id);
-    if (row && isDraftRowDirty(row, draft)) {
+    if (row && isDraftRowDirty(row, draft, attributeDefs)) {
       count += 1;
     }
   });
@@ -242,6 +315,7 @@ export function parseFamilyParentInput(
 export const buildBulkPriceListPatches = (
   originalsById: Map<number, InventoryItem>,
   draftById: Map<number, InventoryBulkEditDraftFields>,
+  attributeDefs?: readonly AttributeDefinition[],
 ):
   | { ok: true; patches: BulkPriceListPositionPatch[] }
   | { ok: false; error: string } => {
@@ -251,7 +325,7 @@ export const buildBulkPriceListPatches = (
   for (const id of ids) {
     const draft = draftById.get(id);
     const row = originalsById.get(id);
-    if (!draft || !row || !isDraftRowDirty(row, draft)) continue;
+    if (!draft || !row || !isDraftRowDirty(row, draft, attributeDefs)) continue;
 
     let { price } = row;
     if (draft.price !== undefined) {
@@ -318,6 +392,18 @@ export const buildBulkPriceListPatches = (
       }
     }
 
+    const attributes: Record<string, unknown | null> = {};
+    if (draft.attributes) {
+      for (const [key, raw] of Object.entries(draft.attributes)) {
+        const valueType =
+          attributeDefByKey(attributeDefs, key)?.valueType ?? 'text';
+        const next = parseAttributeInput(raw, valueType);
+        if (!attributesEqual(next, storedAttributeValue(row, key))) {
+          attributes[key] = next;
+        }
+      }
+    }
+
     patches.push({
       id,
       price,
@@ -326,6 +412,7 @@ export const buildBulkPriceListPatches = (
       ...(description !== undefined ? { description } : {}),
       ...(descriptionUrdu !== undefined ? { descriptionUrdu } : {}),
       ...(listPrices.length > 0 ? { listPrices } : {}),
+      ...(Object.keys(attributes).length > 0 ? { attributes } : {}),
     });
   }
 
@@ -356,6 +443,13 @@ export interface BulkEditChangeRow {
     from: number | null;
     to: number | null;
   }>;
+  /** one entry per changed custom attribute */
+  attributeChanges?: Array<{
+    key: string;
+    label: string;
+    from: string;
+    to: string;
+  }>;
 }
 
 export interface BulkEditChangeSummary {
@@ -376,6 +470,8 @@ export interface BulkEditChangeSummary {
   hasDescriptionUrduChanges: boolean;
   /** true if any row changed a named price list */
   hasPriceListChanges: boolean;
+  /** true if any row changed a custom attribute */
+  hasAttributeChanges: boolean;
 }
 
 const formatListPosLabel = (value: number | null): string =>
@@ -389,6 +485,7 @@ export const buildBulkEditChangeSummary = (
   originalsById: Map<number, InventoryItem>,
   patches: BulkPriceListPositionPatch[],
   maxRows?: number,
+  attributeDefs?: readonly AttributeDefinition[],
 ): BulkEditChangeSummary => {
   const rows: BulkEditChangeRow[] = [];
   let hasPriceChanges = false;
@@ -397,6 +494,14 @@ export const buildBulkEditChangeSummary = (
   let hasDescriptionChanges = false;
   let hasDescriptionUrduChanges = false;
   let hasPriceListChanges = false;
+  let hasAttributeChanges = false;
+
+  const attrLabel = (key: string): string =>
+    attributeDefByKey(attributeDefs, key)?.label ?? key;
+  const attrDisplay = (value: unknown): string => {
+    const text = formatAttributeValue(value);
+    return text === '' ? '—' : text;
+  };
 
   const descLabel = (value: string | null | undefined): string =>
     value?.trim() ? value.trim() : '—';
@@ -463,13 +568,26 @@ export const buildBulkEditChangeSummary = (
       hasPriceListChanges = true;
     }
 
+    if (patch.attributes && Object.keys(patch.attributes).length > 0) {
+      row.attributeChanges = Object.entries(patch.attributes).map(
+        ([key, value]) => ({
+          key,
+          label: attrLabel(key),
+          from: attrDisplay(original.attributes?.[key]),
+          to: attrDisplay(value),
+        }),
+      );
+      hasAttributeChanges = true;
+    }
+
     if (
       row.priceTo !== undefined ||
       row.listTo !== undefined ||
       row.familyTo !== undefined ||
       row.descriptionTo !== undefined ||
       row.descriptionUrduTo !== undefined ||
-      row.priceListChanges?.length
+      row.priceListChanges?.length ||
+      row.attributeChanges?.length
     ) {
       rows.push(row);
     }
@@ -487,6 +605,7 @@ export const buildBulkEditChangeSummary = (
     hasDescriptionChanges,
     hasDescriptionUrduChanges,
     hasPriceListChanges,
+    hasAttributeChanges,
   };
 };
 
@@ -501,7 +620,8 @@ export const focusInventoryBulkEditCell = (
   );
   if (!el) return false;
   el.focus({ preventScroll: true });
-  el.select();
+  // checkbox.select() is a no-op or throws depending on the engine
+  if (el.type !== 'checkbox') el.select();
   return true;
 };
 

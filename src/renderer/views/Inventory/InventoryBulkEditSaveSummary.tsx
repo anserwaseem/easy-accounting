@@ -38,6 +38,7 @@ export const InventoryBulkEditSaveSummary: FC<
     hasDescriptionChanges,
     hasDescriptionUrduChanges,
     hasPriceListChanges,
+    hasAttributeChanges,
   } = summary;
 
   return (
@@ -69,6 +70,9 @@ export const InventoryBulkEditSaveSummary: FC<
               ) : null}
               {hasDescriptionUrduChanges ? (
                 <th className="px-3 py-2 font-medium">Description (Urdu)</th>
+              ) : null}
+              {hasAttributeChanges ? (
+                <th className="px-3 py-2 font-medium">Attributes</th>
               ) : null}
             </tr>
           </thead>
@@ -164,6 +168,27 @@ export const InventoryBulkEditSaveSummary: FC<
                         from={row.descriptionUrduFrom}
                         to={row.descriptionUrduTo}
                       />
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
+                  </td>
+                ) : null}
+                {hasAttributeChanges ? (
+                  <td className="px-3 py-2">
+                    {row.attributeChanges?.length ? (
+                      <div className="flex flex-col gap-1">
+                        {row.attributeChanges.map((change) => (
+                          <div
+                            key={change.key}
+                            className="flex items-center gap-2"
+                          >
+                            <span className="text-xs text-muted-foreground">
+                              {change.label}
+                            </span>
+                            <ChangeCell from={change.from} to={change.to} />
+                          </div>
+                        ))}
+                      </div>
                     ) : (
                       <span className="text-muted-foreground">—</span>
                     )}
