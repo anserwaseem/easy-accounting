@@ -442,6 +442,11 @@ export interface BulkPriceListPositionPatch {
   description?: string | null;
   /** omitted means unchanged; null/empty clears Urdu description */
   descriptionUrdu?: string | null;
+  /**
+   * Changed custom attributes for this item. Only dirty keys are sent;
+   * omitted keys stay as stored. A null value clears that key.
+   */
+  attributes?: Record<string, unknown | null>;
 }
 
 export interface BulkPriceListPositionResult {

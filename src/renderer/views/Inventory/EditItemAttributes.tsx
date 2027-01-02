@@ -17,7 +17,13 @@ import {
   CopyAttributesPanel,
   CopyAttributesTrigger,
 } from './CopyAttributesPanel';
-import { distinctAttributeValues } from './inventoryQuery';
+import {
+  attributeInputValue,
+  coerceAttributeValue,
+  distinctAttributeValues,
+} from './inventoryQuery';
+
+export { coerceAttributeValue };
 
 interface EditItemAttributesProps {
   item: InventoryItem;
@@ -26,28 +32,6 @@ interface EditItemAttributesProps {
   onOpenChange?: (open: boolean) => void;
   trigger?: React.ReactNode | null;
 }
-
-/** attribute values are stored as JSON, so normalise everything to a string for editing */
-const toInputValue = (value: unknown): string => {
-  if (value === null || value === undefined) return '';
-  if (typeof value === 'boolean') return value ? 'true' : '';
-  return String(value);
-};
-
-/** converts an edited string back to the type the definition declares */
-export const coerceAttributeValue = (
-  raw: string,
-  valueType: AttributeDefinition['valueType'],
-): unknown => {
-  const trimmed = raw.trim();
-  if (trimmed === '') return '';
-  if (valueType === 'number') {
-    const n = Number(trimmed);
-    return Number.isFinite(n) ? n : trimmed;
-  }
-  if (valueType === 'bool') return true;
-  return trimmed;
-};
 
 /**
  * Per-item editor for the custom attributes defined by the business.
@@ -102,7 +86,7 @@ export const EditItemAttributes: React.FC<EditItemAttributesProps> = ({
           active.reduce<Record<string, string>>(
             (acc, def) => ({
               ...acc,
-              [def.key]: toInputValue(item.attributes?.[def.key]),
+              [def.key]: attributeInputValue(item.attributes?.[def.key]),
             }),
             {},
           ),

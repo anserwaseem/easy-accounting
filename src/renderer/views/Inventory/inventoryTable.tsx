@@ -61,6 +61,7 @@ import {
 import { EditInventoryItem } from './editInventoryItem';
 import { StockHistoryDialog } from './StockHistoryDialog';
 import { InventoryBulkEditCell } from './InventoryBulkEditCell';
+import { InventoryBulkBoolCell } from './InventoryBulkBoolCell';
 import { InventoryBulkFamilyCell } from './InventoryBulkFamilyCell';
 import { InventoryBulkEditToolbar } from './InventoryBulkEditToolbar';
 import { InventoryBulkEditSaveSummary } from './InventoryBulkEditSaveSummary';
@@ -72,6 +73,7 @@ import {
   scheduleFocusInventoryBulkEditCell,
   getRowListPrice,
   priceListCol,
+  attributeCol,
   type BulkEditChangeSummary,
   type InventoryBulkEditCol,
 } from './inventoryBulkEdit';
@@ -301,7 +303,7 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
     [familyIndex.childCountByHeadId, inventory],
   );
 
-  const bulkEdit = useInventoryBulkEditDraft();
+  const bulkEdit = useInventoryBulkEditDraft(attributeDefs);
   const {
     editMode,
     editSessionKey,
@@ -556,8 +558,9 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
         showDescription: visibleCoreColumnIds.includes('description'),
         showDescriptionUrdu: visibleCoreColumnIds.includes('descriptionUrdu'),
         priceListIds: shownPriceLists.map((list) => list.id),
+        attributeKeys: shownAttributeDefs.map((def) => def.key),
       }),
-    [shownPriceLists, visibleCoreColumnIds],
+    [shownAttributeDefs, shownPriceLists, visibleCoreColumnIds],
   );
   const bulkEditColsRef = useRef(bulkEditCols);
   bulkEditColsRef.current = bulkEditCols;
@@ -759,11 +762,16 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
 
     // summary only on Save click — O(dirty), never during typing/nav
     const originalsById = new Map(current.map((row) => [row.id, row]));
-    const summary = buildBulkEditChangeSummary(originalsById, built.patches);
+    const summary = buildBulkEditChangeSummary(
+      originalsById,
+      built.patches,
+      undefined,
+      attributeDefs,
+    );
     pendingSavePatchesRef.current = built.patches;
     setSaveSummary(summary);
     setShowSaveConfirm(true);
-  }, [buildPatches, exitEditMode, flushDirtyCount]);
+  }, [attributeDefs, buildPatches, exitEditMode, flushDirtyCount]);
 
   const handleShortcutSave = useCallback(() => {
     if (!editMode || saving || showSaveConfirm || showDiscardConfirm) return;
@@ -1121,23 +1129,60 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
           },
         };
       }),
-      ...shownAttributeDefs.map<ColumnDef<InventoryItem>>((def) => ({
-        id: `attr:${def.key}`,
-        header: def.unit ? `${def.label} (${def.unit})` : def.label,
-        size: 110,
-        enableSorting: !editMode,
-        sortingFn: createAttributeSortingFn(def),
-        accessorFn: (item) => formatAttributeValue(item.attributes?.[def.key]),
+      ...shownAttributeDefs.map<ColumnDef<InventoryItem>>((def) => {
+        const col = attributeCol(def.key);
+        const header = def.unit ? `${def.label} (${def.unit})` : def.label;
+        return {
+          id: col,
+          header,
+          size: def.valueType === 'bool' ? 72 : 110,
+          enableSorting: !editMode,
+          sortingFn: createAttributeSortingFn(def),
+          accessorFn: (item) =>
+            formatAttributeValue(item.attributes?.[def.key]),
 
-        cell: ({ row }) => {
-          const text = formatAttributeValue(row.original.attributes?.[def.key]);
-          return text ? (
-            <span className="text-xs">{text}</span>
-          ) : (
-            <span className="text-xs text-muted-foreground">—</span>
-          );
-        },
-      })),
+          cell: ({ row }) => {
+            if (editMode) {
+              const defaultValue = getCellDefaultValue(row.original, col);
+              if (def.valueType === 'bool') {
+                return (
+                  <InventoryBulkBoolCell
+                    inventoryId={row.original.id}
+                    col={col}
+                    defaultValue={defaultValue}
+                    editSessionKey={editSessionKey}
+                    ariaLabel={header}
+                    onWrite={stableWriteDraft}
+                    onBlurCommit={stableBlurCommit}
+                    onNavigate={stableNavigate}
+                  />
+                );
+              }
+              return (
+                <InventoryBulkEditCell
+                  inventoryId={row.original.id}
+                  col={col}
+                  defaultValue={defaultValue}
+                  editSessionKey={editSessionKey}
+                  attributeValueType={def.valueType}
+                  ariaLabel={header}
+                  onWrite={stableWriteDraft}
+                  onBlurCommit={stableBlurCommit}
+                  onNavigate={stableNavigate}
+                />
+              );
+            }
+            const text = formatAttributeValue(
+              row.original.attributes?.[def.key],
+            );
+            return text ? (
+              <span className="text-xs">{text}</span>
+            ) : (
+              <span className="text-xs text-muted-foreground">—</span>
+            );
+          },
+        };
+      }),
       {
         accessorKey: 'quantity',
         header: 'Quantity',
@@ -1293,6 +1338,7 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
     // the edit dialog offers every active list, not only the shown columns
     priceLists,
     shownAttributeDefs,
+    attributeDefs,
     visibleCoreColumnIds,
     publishEnabled,
     showPublishColumn,

@@ -1374,10 +1374,11 @@ export class InventoryService {
   }
 
   /**
-   * updates price + listPosition (+ optional family / descriptions) for known
-   * inventory ids in one transaction. only dirty patches should be sent from
-   * the renderer. family changes go through the same parent rules + buyback
-   * rebuild as setInventoryParentId.
+   * updates price + listPosition (+ optional family / descriptions / attributes)
+   * for known inventory ids in one transaction. only dirty patches should be
+   * sent from the renderer. family changes go through the same parent rules +
+   * buyback rebuild as setInventoryParentId. attribute keys on the patch are
+   * merged onto the stored JSON; a null value clears that key.
    */
   async bulkUpdatePricesAndListPositions(
     patches: BulkPriceListPositionPatch[],
@@ -1451,6 +1452,27 @@ export class InventoryService {
             id: cast(patch.id),
             descriptionUrdu: patch.descriptionUrdu?.trim() || null,
           });
+        }
+
+        if (patch.attributes !== undefined) {
+          const current = await this.db.get<{
+            id: number;
+            attributes?: string | null;
+          }>(SQL.getInventoryAttributeFieldsById, [cast(patch.id)]);
+          if (!current) {
+            return raise(`Inventory id ${patch.id} was not found`);
+          }
+          const nextAttrs: Record<string, unknown> = {
+            ...parseJsonRecord(current.attributes),
+          };
+          Object.entries(patch.attributes).forEach(([key, value]) => {
+            if (value === null || value === '' || value === undefined) {
+              delete nextAttrs[key];
+            } else {
+              nextAttrs[key] = value;
+            }
+          });
+          await this.updateInventoryAttributes(patch.id, nextAttrs);
         }
 
         if (Object.prototype.hasOwnProperty.call(patch, 'parentId')) {

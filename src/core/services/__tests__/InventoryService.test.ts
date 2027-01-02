@@ -506,6 +506,47 @@ describe('core InventoryService.bulkUpdatePricesAndListPositions', () => {
     expect(after?.parentId).toBeNull();
     db.close();
   });
+
+  it('merges attribute patches without wiping unspecified keys', async () => {
+    const db = new Database(':memory:');
+    await seedBasicSchema(db);
+    const t1 = seedItemType(db, 'T1');
+    const idA = seedInventoryRow(db, 'A', 10, t1, 0, 1);
+    db.prepare('UPDATE inventory SET attributes = ? WHERE id = ?').run(
+      JSON.stringify({ binding: 'Hardcover', colour: 'gold' }),
+      idA,
+    );
+
+    const { inventory } = createCore(db);
+    const res = await inventory.bulkUpdatePricesAndListPositions([
+      {
+        id: idA,
+        price: 10,
+        listPosition: 1,
+        attributes: { binding: 'Flexi', pages: 16 },
+      },
+    ]);
+    expect(res.updated).toBe(1);
+
+    const item = (await inventory.getInventory()).find((r) => r.id === idA);
+    expect(item?.attributes).toEqual({
+      binding: 'Flexi',
+      colour: 'gold',
+      pages: 16,
+    });
+
+    await inventory.bulkUpdatePricesAndListPositions([
+      {
+        id: idA,
+        price: 10,
+        listPosition: 1,
+        attributes: { colour: null },
+      },
+    ]);
+    const cleared = (await inventory.getInventory()).find((r) => r.id === idA);
+    expect(cleared?.attributes).toEqual({ binding: 'Flexi', pages: 16 });
+    db.close();
+  });
 });
 
 describe('core InventoryService attribute definitions', () => {

@@ -7,6 +7,7 @@ import {
 } from 'react';
 import { Input } from '@/renderer/shad/ui/input';
 import { cn } from '@/renderer/lib/utils';
+import type { AttributeDefinition } from 'types';
 import type { InventoryBulkEditCol } from './inventoryBulkEdit';
 
 interface InventoryBulkEditCellProps {
@@ -15,6 +16,9 @@ interface InventoryBulkEditCellProps {
   /** only used on mount / editSessionKey remount — not updated while typing */
   defaultValue: string;
   editSessionKey: number;
+  /** custom attribute type, so number columns get a decimal keypad */
+  attributeValueType?: AttributeDefinition['valueType'];
+  ariaLabel?: string;
   onWrite: (
     inventoryId: number,
     col: InventoryBulkEditCol,
@@ -44,8 +48,13 @@ const NAV_KEYS = new Set([
   'Tab',
 ]);
 
-const isTextCol = (col: InventoryBulkEditCol): boolean =>
-  col === 'description' || col === 'descriptionUrdu';
+const isTextCol = (
+  col: InventoryBulkEditCol,
+  attributeValueType?: AttributeDefinition['valueType'],
+): boolean =>
+  col === 'description' ||
+  col === 'descriptionUrdu' ||
+  (col.startsWith('attr:') && attributeValueType !== 'number');
 
 const ariaLabelForCol = (col: InventoryBulkEditCol): string => {
   if (col === 'price') return 'Price';
@@ -53,7 +62,20 @@ const ariaLabelForCol = (col: InventoryBulkEditCol): string => {
   if (col === 'description') return 'Description';
   if (col === 'descriptionUrdu') return 'Description (Urdu)';
   if (col.startsWith('list:')) return 'List price';
+  if (col.startsWith('attr:')) return col.slice('attr:'.length);
   return col;
+};
+
+const inputModeForCol = (
+  col: InventoryBulkEditCol,
+  attributeValueType?: AttributeDefinition['valueType'],
+): 'decimal' | 'text' | 'numeric' => {
+  if (col === 'price' || col.startsWith('list:')) return 'decimal';
+  if (col.startsWith('attr:') && attributeValueType === 'number') {
+    return 'decimal';
+  }
+  if (isTextCol(col, attributeValueType)) return 'text';
+  return 'numeric';
 };
 
 const InventoryBulkEditCellComponent = ({
@@ -61,6 +83,8 @@ const InventoryBulkEditCellComponent = ({
   col,
   defaultValue,
   editSessionKey,
+  attributeValueType,
+  ariaLabel,
   onWrite,
   onBlurCommit,
   onNavigate,
@@ -88,20 +112,14 @@ const InventoryBulkEditCellComponent = ({
     [col, inventoryId, onNavigate],
   );
 
-  const textCol = isTextCol(col);
+  const textCol = isTextCol(col, attributeValueType);
 
   // key on wrapper remounts input only when discard/enter edit resets session
   return (
     <span key={editSessionKey} className="block min-w-0">
       <Input
         type="text"
-        inputMode={
-          col === 'price' || col.startsWith('list:')
-            ? 'decimal'
-            : textCol
-            ? 'text'
-            : 'numeric'
-        }
+        inputMode={inputModeForCol(col, attributeValueType)}
         data-inventory-id={inventoryId}
         data-col={col}
         defaultValue={defaultValue}
@@ -111,7 +129,7 @@ const InventoryBulkEditCellComponent = ({
         dir={col === 'descriptionUrdu' ? 'rtl' : undefined}
         lang={col === 'descriptionUrdu' ? 'ur' : undefined}
         className={cn('my-0 h-8 px-2 py-1 text-sm', !textCol && 'tabular-nums')}
-        aria-label={ariaLabelForCol(col)}
+        aria-label={ariaLabel ?? ariaLabelForCol(col)}
       />
     </span>
   );
