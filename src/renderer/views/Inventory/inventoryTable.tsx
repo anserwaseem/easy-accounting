@@ -736,17 +736,17 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
   );
 
   const bulkHeader = useCallback(
-    (label: string, col: InventoryBulkEditCol) => () =>
-      editMode ? (
-        <InventoryBulkEditHeader
-          label={label}
-          col={col}
-          disabled={viewRowsRef.current.length === 0}
-          onFill={handleOpenFill}
-        />
-      ) : (
-        label
-      ),
+    (label: string, col: InventoryBulkEditCol) =>
+      editMode
+        ? () => (
+            <InventoryBulkEditHeader
+              label={label}
+              col={col}
+              disabled={viewRowsRef.current.length === 0}
+              onFill={handleOpenFill}
+            />
+          )
+        : label,
     [editMode, handleOpenFill],
   );
 
