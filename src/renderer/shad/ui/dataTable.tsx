@@ -1162,9 +1162,11 @@ const DataTable = <TData, TValue>({
                 {/* A full-width field is usually an input or a select,
                     which needs to say what it is — a bare input with no
                     label is not identifiable. */}
-                {defOf(cell).cardLabel ? (
+                {/* a function header has no string to fall back on, so an
+                    editor column still needs a name on the card */}
+                {labelFor(cell) ? (
                   <p className="mb-1 text-[11px] font-medium text-muted-foreground">
-                    {defOf(cell).cardLabel}
+                    {labelFor(cell)}
                   </p>
                 ) : null}
                 {cellContent(cell)}

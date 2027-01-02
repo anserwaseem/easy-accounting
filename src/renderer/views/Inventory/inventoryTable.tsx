@@ -37,6 +37,7 @@ import { useEscapeKey } from '@/renderer/hooks/useEscapeKey';
 import type { PriceListSummary } from '@/renderer/hooks/usePublishSettings';
 import { usePublishEnabled } from '@/renderer/hooks/usePublishEnabled';
 import { SHOW_PUBLISH_COLUMN_KEY } from '@/renderer/hooks/usePublishColumnVisible';
+import { useIsSmallScreenUp } from '@/renderer/hooks/useMediaQuery';
 import { imageStatusOf } from '@/main/utils/imageStatus';
 import { ItemDetailPanel } from './ItemDetailPanel';
 import {
@@ -65,15 +66,20 @@ import { InventoryBulkBoolCell } from './InventoryBulkBoolCell';
 import { InventoryBulkFamilyCell } from './InventoryBulkFamilyCell';
 import { InventoryBulkEditToolbar } from './InventoryBulkEditToolbar';
 import { InventoryBulkEditSaveSummary } from './InventoryBulkEditSaveSummary';
+import { InventoryBulkEditHeader } from './InventoryBulkEditHeader';
+import { InventoryBulkFillBar } from './InventoryBulkFillBar';
+import { InventoryBulkFillDialog } from './InventoryBulkFillDialog';
 import {
   buildBulkEditChangeSummary,
   buildInventoryBulkEditCols,
+  listInventoryBulkFillTargets,
   focusInventoryBulkEditCell,
   resolveNextBulkEditTarget,
   scheduleFocusInventoryBulkEditCell,
   getRowListPrice,
   priceListCol,
   attributeCol,
+  parseFamilyParentInput,
   type BulkEditChangeSummary,
   type InventoryBulkEditCol,
 } from './inventoryBulkEdit';
@@ -100,6 +106,18 @@ const CORE_COLUMN_OPTIONS: Array<{ id: CoreColumnId; label: string }> = [
 const DEFAULT_CORE_COLUMN_IDS: CoreColumnId[] = CORE_COLUMN_OPTIONS.map(
   ({ id }) => id,
 ).filter((id) => id !== 'descriptionUrdu');
+
+/** cards hide blank values and have no headers; bulk edit must show every editor */
+const bulkEditCardFields = (
+  editMode: boolean,
+  label: string,
+): Pick<
+  ColumnDef<InventoryItem>,
+  'cardLabel' | 'cardAlwaysShow' | 'cardFullWidth'
+> =>
+  editMode
+    ? { cardLabel: label, cardAlwaysShow: true, cardFullWidth: true }
+    : { cardLabel: label };
 
 const listPositionSortingFn = createListPositionSortingFn<InventoryItem>(
   (r) => r.id,
@@ -303,6 +321,7 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
     [familyIndex.childCountByHeadId, inventory],
   );
 
+  const isSmUp = useIsSmallScreenUp();
   const bulkEdit = useInventoryBulkEditDraft(attributeDefs);
   const {
     editMode,
@@ -318,12 +337,22 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
     getCellDefaultValue,
     buildPatches,
     applyPatchesLocally,
+    fillColumn,
   } = bulkEdit;
+  const [fillTarget, setFillTarget] = useState<{
+    col: InventoryBulkEditCol | null;
+    label: string;
+  } | null>(null);
 
   useEffect(() => {
     // lock filters for whole edit session (not only after first dirty flush)
     onBulkEditActiveChange?.(editMode);
   }, [editMode, onBulkEditActiveChange]);
+
+  useEffect(() => {
+    // close a leftover fill dialog if the session ends underneath it
+    if (!editMode) setFillTarget(null);
+  }, [editMode]);
 
   useEffect(() => {
     let cancelled = false;
@@ -562,6 +591,18 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
       }),
     [shownAttributeDefs, shownPriceLists, visibleCoreColumnIds],
   );
+  const fillTargets = useMemo(
+    () =>
+      listInventoryBulkFillTargets({
+        showListPosition: visibleCoreColumnIds.includes('listPosition'),
+        showFamily: visibleCoreColumnIds.includes('family'),
+        showDescription: visibleCoreColumnIds.includes('description'),
+        showDescriptionUrdu: visibleCoreColumnIds.includes('descriptionUrdu'),
+        priceLists: shownPriceLists,
+        attributes: shownAttributeDefs,
+      }),
+    [shownAttributeDefs, shownPriceLists, visibleCoreColumnIds],
+  );
   const bulkEditColsRef = useRef(bulkEditCols);
   bulkEditColsRef.current = bulkEditCols;
 
@@ -678,6 +719,81 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
     enterEditMode(inventoryRef.current ?? []);
   }, [enterEditMode]);
 
+  const handleOpenFill = useCallback(
+    (col: InventoryBulkEditCol, label: string) => {
+      setFillTarget({ col, label });
+    },
+    [],
+  );
+
+  // phone cards have no headers, so the fill dialog starts on the field list
+  const handleOpenFillPicker = useCallback(() => {
+    setFillTarget({ col: null, label: '' });
+  }, []);
+
+  const handlePickFillField = useCallback(
+    (col: InventoryBulkEditCol, label: string) => {
+      setFillTarget({ col, label });
+    },
+    [],
+  );
+
+  const handleChangeFillField = useCallback(() => {
+    setFillTarget({ col: null, label: '' });
+  }, []);
+
+  const fillVisibleRows = viewRowsRef.current;
+  const fillSkippedHeadCount =
+    fillTarget?.col === 'parentId'
+      ? fillVisibleRows.filter(
+          (item) => (familyIndex.childCountByHeadId.get(item.id) ?? 0) > 0,
+        ).length
+      : 0;
+  const fillRowCount = Math.max(
+    fillVisibleRows.length - fillSkippedHeadCount,
+    0,
+  );
+  const fillFamilyOptions = useMemo(
+    () => [
+      { id: 0, name: 'Stand alone', childCount: 0 },
+      ...familyHeadCandidates,
+    ],
+    [familyHeadCandidates],
+  );
+  const fillAttributeValueType = fillTarget
+    ? attributeDefs.find((def) => `attr:${def.key}` === fillTarget.col)
+        ?.valueType
+    : undefined;
+
+  const handleApplyFill = useCallback(
+    (value: string) => {
+      if (!fillTarget?.col) return;
+      const ids = viewRowsRef.current
+        .filter((item) => {
+          if (fillTarget.col !== 'parentId') return true;
+          return (familyIndex.childCountByHeadId.get(item.id) ?? 0) === 0;
+        })
+        .map((item) => item.id);
+      fillColumn(ids, fillTarget.col, value);
+    },
+    [familyIndex.childCountByHeadId, fillColumn, fillTarget],
+  );
+
+  const bulkHeader = useCallback(
+    (label: string, col: InventoryBulkEditCol) =>
+      editMode
+        ? () => (
+            <InventoryBulkEditHeader
+              label={label}
+              col={col}
+              disabled={viewRowsRef.current.length === 0}
+              onFill={handleOpenFill}
+            />
+          )
+        : label,
+    [editMode, handleOpenFill],
+  );
+
   const performDiscard = useCallback(() => {
     discardDraft();
     exitEditMode();
@@ -774,14 +890,44 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
   }, [attributeDefs, buildPatches, exitEditMode, flushDirtyCount]);
 
   const handleShortcutSave = useCallback(() => {
-    if (!editMode || saving || showSaveConfirm || showDiscardConfirm) return;
+    if (
+      !editMode ||
+      saving ||
+      showSaveConfirm ||
+      showDiscardConfirm ||
+      fillTarget !== null
+    ) {
+      return;
+    }
     handleSave();
-  }, [editMode, handleSave, saving, showDiscardConfirm, showSaveConfirm]);
+  }, [
+    editMode,
+    fillTarget,
+    handleSave,
+    saving,
+    showDiscardConfirm,
+    showSaveConfirm,
+  ]);
 
   const handleShortcutDiscard = useCallback(() => {
-    if (!editMode || saving || showSaveConfirm || showDiscardConfirm) return;
+    if (
+      !editMode ||
+      saving ||
+      showSaveConfirm ||
+      showDiscardConfirm ||
+      fillTarget !== null
+    ) {
+      return;
+    }
     handleDiscard();
-  }, [editMode, handleDiscard, saving, showDiscardConfirm, showSaveConfirm]);
+  }, [
+    editMode,
+    fillTarget,
+    handleDiscard,
+    saving,
+    showDiscardConfirm,
+    showSaveConfirm,
+  ]);
 
   useCmdOrCtrlShortcut('s', handleShortcutSave);
   useEscapeKey(handleShortcutDiscard, editMode);
@@ -797,6 +943,9 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
         // buttons at the bottom of the card instead of taking a cell
         // in the grid
         cardActions: true,
+        // the detail panel is closed during bulk edit, so the chevron
+        // would sit on the card and do nothing
+        cardHidden: editMode,
 
         cell: ({ row }) => {
           const isOpen = expandedIds.has(row.original.id);
@@ -824,12 +973,13 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
         ? [
             {
               accessorKey: 'listPosition',
-              header: 'List #',
+              header: bulkHeader('List #', 'listPosition'),
               headerTooltip: 'Catalog list order (nulls sort last).',
               // the catalog number says which item this is, so it rides
-              // the muted line under the name
-              cardLabel: 'List #',
-              cardMeta: true,
+              // the muted line under the name — except while editing,
+              // when the input needs a labelled row of its own
+              ...bulkEditCardFields(editMode, 'List #'),
+              cardMeta: !editMode,
               size: 72,
               sortingFn: listPositionSortingFn,
               enableSorting: !editMode,
@@ -877,9 +1027,10 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
         ? [
             {
               id: 'family',
-              header: 'Family',
+              header: bulkHeader('Family', 'parentId'),
               headerTooltip:
                 'Heads show variant count; variants show their assigned head. Own head means no parent is assigned.',
+              ...bulkEditCardFields(editMode, 'Family'),
               size: 130,
               enableSorting: !editMode,
               accessorFn: (item: InventoryItem) =>
@@ -897,11 +1048,18 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
                       </span>
                     );
                   }
+                  const draftParent = parseFamilyParentInput(
+                    getCellDefaultValue(row.original, 'parentId'),
+                  );
                   return (
                     <InventoryBulkFamilyCell
                       key={`${editSessionKey}:${row.original.id}`}
                       inventoryId={row.original.id}
-                      parentId={row.original.parentId ?? null}
+                      parentId={
+                        draftParent.ok
+                          ? draftParent.value
+                          : row.original.parentId ?? null
+                      }
                       options={[
                         { id: 0, name: 'Stand alone', childCount: 0 },
                         ...familyHeadCandidates.filter(
@@ -943,7 +1101,8 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
         ? [
             {
               accessorKey: 'description',
-              header: 'Description',
+              header: bulkHeader('Description', 'description'),
+              ...bulkEditCardFields(editMode, 'Description'),
               size: 240,
               enableSorting: !editMode,
 
@@ -978,7 +1137,8 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
         ? [
             {
               accessorKey: 'descriptionUrdu',
-              header: 'Description (Urdu)',
+              header: bulkHeader('Description (Urdu)', 'descriptionUrdu'),
+              ...bulkEditCardFields(editMode, 'Description (Urdu)'),
               size: 200,
               enableSorting: !editMode,
 
@@ -1068,7 +1228,8 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
         : []),
       {
         accessorKey: 'price',
-        header: 'Price',
+        header: bulkHeader('Price', 'price'),
+        ...bulkEditCardFields(editMode, 'Price'),
         size: 100,
         enableSorting: !editMode,
 
@@ -1093,8 +1254,9 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
         const col = priceListCol(list.id);
         return {
           id: col,
-          header: list.name,
+          header: bulkHeader(list.name, col),
           headerTooltip: `Price on the "${list.name}" price list. Blank means this item is not priced on it.`,
+          ...bulkEditCardFields(editMode, list.name),
           size: 96,
           enableSorting: !editMode,
           sortingFn: createPriceListSortingFn((item) =>
@@ -1134,8 +1296,9 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
         const header = def.unit ? `${def.label} (${def.unit})` : def.label;
         return {
           id: col,
-          header,
-          size: def.valueType === 'bool' ? 72 : 110,
+          header: bulkHeader(header, col),
+          ...bulkEditCardFields(editMode, header),
+          size: def.valueType === 'bool' ? (editMode ? 96 : 72) : 110,
           enableSorting: !editMode,
           sortingFn: createAttributeSortingFn(def),
           accessorFn: (item) =>
@@ -1280,18 +1443,21 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
         cardActions: true,
         // On a card there is room for one control, so the item's
         // actions sit behind a single ⋮ at the end of the name.
-
-        cardMenu: ({ row }) => (
-          <EditInventoryItem
-            variant="menu"
-            row={row}
-            refetchInventory={refetchAll}
-            refreshPublishStatuses={refreshPublishStatuses}
-            showPublishControls={publishEnabled && showPublishColumn}
-            priceLists={priceLists}
-            inventoryItems={inventory ?? []}
-          />
-        ),
+        // bulk edit drafts its own cells; the edit dialog would fight them
+        cardHidden: editMode,
+        cardMenu: editMode
+          ? undefined
+          : ({ row }) => (
+              <EditInventoryItem
+                variant="menu"
+                row={row}
+                refetchInventory={refetchAll}
+                refreshPublishStatuses={refreshPublishStatuses}
+                showPublishControls={publishEnabled && showPublishColumn}
+                priceLists={priceLists}
+                inventoryItems={inventory ?? []}
+              />
+            ),
 
         cell: ({ row }) => (
           // -ml-2 cancels the icon buttons' internal padding so the first
@@ -1349,6 +1515,7 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
     publishStatuses,
     expandedIds,
     toggleExpanded,
+    bulkHeader,
   ]);
 
   // the panel lists every active attribute and price list the item has a value
@@ -1456,6 +1623,10 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
   return (
     <div className="pt-1">
       {toolbarHost ? createPortal(toolbar, toolbarHost) : null}
+      {/* cards replace the table below 640px, so column Set buttons never render */}
+      {editMode && !isSmUp ? (
+        <InventoryBulkFillBar onOpen={handleOpenFillPicker} />
+      ) : null}
       {/* statuses flow through context so a refresh re-renders only the badges;
           putting them in the column definitions remounted every cell, which
           destroyed any dialog a user had open inside one */}
@@ -1476,6 +1647,24 @@ export const InventoryTable: React.FC<InventoryTableProps> = ({
         open={historyOpen}
         onOpenChange={setHistoryOpen}
         item={historyItem}
+      />
+      <InventoryBulkFillDialog
+        open={fillTarget !== null}
+        col={fillTarget?.col ?? null}
+        label={fillTarget?.label ?? ''}
+        rowCount={fillRowCount}
+        skippedHeadCount={fillSkippedHeadCount}
+        attributeValueType={fillAttributeValueType}
+        familyOptions={fillFamilyOptions}
+        targets={fillTargets}
+        onPick={handlePickFillField}
+        onChangeField={
+          !isSmUp && fillTarget?.col ? handleChangeFillField : undefined
+        }
+        onOpenChange={(open) => {
+          if (!open) setFillTarget(null);
+        }}
+        onApply={handleApplyFill}
       />
       <ConfirmDialog
         open={showDiscardConfirm}

@@ -136,6 +136,50 @@ export const buildInventoryBulkEditCols = (options: {
   return cols;
 };
 
+export interface InventoryBulkFillTarget {
+  col: InventoryBulkEditCol;
+  label: string;
+}
+
+/** fillable columns currently on screen, including Family which Tab skips */
+export const listInventoryBulkFillTargets = (options: {
+  showListPosition: boolean;
+  showFamily: boolean;
+  showDescription: boolean;
+  showDescriptionUrdu: boolean;
+  priceLists: ReadonlyArray<{ id: number; name: string }>;
+  attributes: ReadonlyArray<{
+    key: string;
+    label: string;
+    unit?: string | null;
+  }>;
+}): InventoryBulkFillTarget[] => {
+  const targets: InventoryBulkFillTarget[] = [];
+  if (options.showListPosition) {
+    targets.push({ col: 'listPosition', label: 'List #' });
+  }
+  if (options.showFamily) {
+    targets.push({ col: 'parentId', label: 'Family' });
+  }
+  if (options.showDescription) {
+    targets.push({ col: 'description', label: 'Description' });
+  }
+  if (options.showDescriptionUrdu) {
+    targets.push({ col: 'descriptionUrdu', label: 'Description (Urdu)' });
+  }
+  targets.push({ col: 'price', label: 'Price' });
+  options.priceLists.forEach((list) => {
+    targets.push({ col: priceListCol(list.id), label: list.name });
+  });
+  options.attributes.forEach((def) => {
+    targets.push({
+      col: attributeCol(def.key),
+      label: def.unit ? `${def.label} (${def.unit})` : def.label,
+    });
+  });
+  return targets;
+};
+
 export const formatListPositionDisplay = (
   value: number | null | undefined,
 ): string => (value == null ? '' : String(value));
@@ -749,3 +793,60 @@ export const changedListPrices = (
         price !== stored && (price === null || Number.isFinite(price)),
     )
     .map(({ priceListId, price }) => ({ priceListId, price }));
+
+/**
+ * normalises a fill-visible value the same way Save will parse it, so the
+ * remounted cells show the value that will actually be written.
+ */
+export const validateBulkFillValue = (
+  col: InventoryBulkEditCol,
+  raw: string,
+  attributeValueType?: AttributeDefinition['valueType'],
+): { ok: true; value: string } | { ok: false; error: string } => {
+  if (col === 'price') {
+    const parsed = parsePriceInput(raw);
+    if (!parsed.ok) return parsed;
+    return { ok: true, value: String(parsed.value) };
+  }
+  if (col === 'listPosition') {
+    const parsed = parseListPositionInput(raw);
+    if (!parsed.ok) return parsed;
+    return {
+      ok: true,
+      value: parsed.value == null ? '' : String(parsed.value),
+    };
+  }
+  if (col === 'parentId') {
+    const parsed = parseFamilyParentInput(raw);
+    if (!parsed.ok) return parsed;
+    return {
+      ok: true,
+      value: parsed.value == null ? '' : String(parsed.value),
+    };
+  }
+  if (col === 'description' || col === 'descriptionUrdu') {
+    return { ok: true, value: raw };
+  }
+  if (priceListIdOfCol(col) !== null) {
+    const parsed = parseListPriceInput(raw);
+    if (!parsed.ok) return parsed;
+    return {
+      ok: true,
+      value: parsed.value == null ? '' : String(parsed.value),
+    };
+  }
+  if (attributeKeyOfCol(col) !== null) {
+    if (attributeValueType === 'bool') {
+      return { ok: true, value: raw === 'true' ? 'true' : '' };
+    }
+    if (attributeValueType === 'number' && raw.trim() !== '') {
+      const n = Number(raw.trim());
+      if (!Number.isFinite(n)) {
+        return { ok: false, error: 'Must be a number' };
+      }
+      return { ok: true, value: String(n) };
+    }
+    return { ok: true, value: raw.trim() };
+  }
+  return { ok: false, error: 'This column cannot be filled' };
+};

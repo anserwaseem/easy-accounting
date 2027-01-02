@@ -90,8 +90,12 @@ const InventoryBulkBoolCellComponent = ({
   );
 
   // native checkbox so Tab/arrow focus still finds an input[data-col]
+  // the label is the phone hit target; the box itself stays small
   return (
-    <span key={editSessionKey} className="flex h-8 items-center">
+    <label
+      key={editSessionKey}
+      className="flex h-11 w-full items-center md:h-8"
+    >
       <input
         type="checkbox"
         data-inventory-id={inventoryId}
@@ -101,9 +105,9 @@ const InventoryBulkBoolCellComponent = ({
         onBlur={handleBlur}
         onKeyDown={handleKeyDown}
         aria-label={ariaLabel}
-        className="h-4 w-4 accent-primary"
+        className="h-5 w-5 accent-primary"
       />
-    </span>
+    </label>
   );
 };
 

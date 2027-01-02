@@ -128,7 +128,11 @@ const InventoryBulkEditCellComponent = ({
         onKeyDown={handleKeyDown}
         dir={col === 'descriptionUrdu' ? 'rtl' : undefined}
         lang={col === 'descriptionUrdu' ? 'ur' : undefined}
-        className={cn('my-0 h-8 px-2 py-1 text-sm', !textCol && 'tabular-nums')}
+        className={cn(
+          // 16px text avoids iOS zoom; h-11 is the phone touch target
+          'my-0 h-11 px-2 py-1 text-base md:h-8 md:text-sm',
+          !textCol && 'tabular-nums',
+        )}
         aria-label={ariaLabel ?? ariaLabelForCol(col)}
       />
     </span>

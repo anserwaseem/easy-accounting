@@ -14,8 +14,10 @@ import {
   priceListIdOfCol,
   parseListPriceInput,
   buildInventoryBulkEditCols,
+  listInventoryBulkFillTargets,
   attributeCol,
   attributeKeyOfCol,
+  validateBulkFillValue,
 } from '../inventoryBulkEdit';
 
 const row = (
@@ -518,5 +520,66 @@ describe('attribute columns', () => {
     expect(summary.rows[0].attributeChanges).toEqual([
       { key: 'binding', label: 'Binding', from: 'Hardcover', to: 'Flexi' },
     ]);
+  });
+});
+
+describe('listInventoryBulkFillTargets', () => {
+  it('lists visible fillable columns, including Family', () => {
+    expect(
+      listInventoryBulkFillTargets({
+        showListPosition: true,
+        showFamily: true,
+        showDescription: false,
+        showDescriptionUrdu: false,
+        priceLists: [{ id: 3, name: 'Retail' }],
+        attributes: [{ key: 'pages', label: 'Pages', unit: undefined }],
+      }),
+    ).toEqual([
+      { col: 'listPosition', label: 'List #' },
+      { col: 'parentId', label: 'Family' },
+      { col: 'price', label: 'Price' },
+      { col: 'list:3', label: 'Retail' },
+      { col: 'attr:pages', label: 'Pages' },
+    ]);
+  });
+});
+
+describe('validateBulkFillValue', () => {
+  it('rejects a blank price and keeps a valid one', () => {
+    expect(validateBulkFillValue('price', '').ok).toBe(false);
+    expect(validateBulkFillValue('price', '12.5')).toEqual({
+      ok: true,
+      value: '12.5',
+    });
+  });
+
+  it('treats a blank list # as a clear', () => {
+    expect(validateBulkFillValue('listPosition', '  ')).toEqual({
+      ok: true,
+      value: '',
+    });
+  });
+
+  it('rejects a non-numeric pages fill and trims text attributes', () => {
+    expect(validateBulkFillValue('attr:pages', 'abc', 'number').ok).toBe(false);
+    expect(validateBulkFillValue('attr:pages', ' 16 ', 'number')).toEqual({
+      ok: true,
+      value: '16',
+    });
+    expect(validateBulkFillValue('attr:binding', '  abc  ', 'text')).toEqual({
+      ok: true,
+      value: 'abc',
+    });
+  });
+
+  it('normalises a bool fill to true or blank', () => {
+    expect(validateBulkFillValue('attr:tajweedi', 'true', 'bool')).toEqual({
+      ok: true,
+      value: 'true',
+    });
+    expect(validateBulkFillValue('attr:tajweedi', '', 'bool')).toEqual({
+      ok: true,
+      value: '',
+    });
   });
 });
