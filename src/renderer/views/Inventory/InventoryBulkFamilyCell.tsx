@@ -69,7 +69,7 @@ const InventoryBulkFamilyCellComponent: React.FC<
       onChange={handleChange}
       placeholder="Stand alone"
       searchPlaceholder="Belong to…"
-      triggerClassName="h-8"
+      triggerClassName="h-11 md:h-8"
       // family column is ~130px; panel needs room for SKU + variant count
       contentClassName="w-[min(18rem,calc(100vw-2rem))] min-w-[16rem]"
       searchFields={['name']}

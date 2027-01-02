@@ -1,4 +1,4 @@
-import { useEffect, useState, type FC, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FC, type FormEvent } from 'react';
 import type { AttributeDefinition } from 'types';
 import { Button } from '@/renderer/shad/ui/button';
 import {
@@ -19,6 +19,7 @@ import {
 import {
   validateBulkFillValue,
   type InventoryBulkEditCol,
+  type InventoryBulkFillTarget,
 } from './inventoryBulkEdit';
 
 interface InventoryBulkFillDialogProps {
@@ -29,6 +30,10 @@ interface InventoryBulkFillDialogProps {
   skippedHeadCount: number;
   attributeValueType?: AttributeDefinition['valueType'];
   familyOptions: FamilyHeadOptionRow[];
+  /** phone opens with no column chosen; desktop headers already know the field */
+  targets?: readonly InventoryBulkFillTarget[];
+  onPick?: (col: InventoryBulkEditCol, label: string) => void;
+  onChangeField?: () => void;
   onOpenChange: (open: boolean) => void;
   onApply: (value: string) => void;
 }
@@ -44,18 +49,31 @@ export const InventoryBulkFillDialog: FC<InventoryBulkFillDialogProps> = ({
   skippedHeadCount,
   attributeValueType,
   familyOptions,
+  targets,
+  onPick,
+  onChangeField,
   onOpenChange,
   onApply,
 }: InventoryBulkFillDialogProps) => {
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
+  const [fieldQuery, setFieldQuery] = useState('');
   // family and bool start with no choice so Apply cannot silently write Stand
   // alone / No onto every visible row
   const [hasChoice, setHasChoice] = useState(false);
+  const pickingField = col === null;
   const isBool = attributeValueType === 'bool';
   const isFamily = col === 'parentId';
   const canClear = col !== 'price';
   const needsExplicitChoice = isFamily || isBool;
+  const visibleTargets = useMemo(() => {
+    const query = fieldQuery.trim().toLowerCase();
+    if (!targets) return [];
+    if (!query) return targets;
+    return targets.filter((target) =>
+      target.label.toLowerCase().includes(query),
+    );
+  }, [fieldQuery, targets]);
 
   // reset the field each time a column is opened so the previous fill cannot leak
   useEffect(() => {
@@ -63,6 +81,7 @@ export const InventoryBulkFillDialog: FC<InventoryBulkFillDialogProps> = ({
     setValue('');
     setError('');
     setHasChoice(false);
+    setFieldQuery('');
   }, [open, col, isBool]);
 
   const handleSubmit = (event: FormEvent) => {
@@ -95,12 +114,55 @@ export const InventoryBulkFillDialog: FC<InventoryBulkFillDialogProps> = ({
       <DialogContent>
         <form onSubmit={handleSubmit} className="grid gap-4">
           <DialogHeader>
-            <DialogTitle>Set {label}</DialogTitle>
+            <DialogTitle>
+              {pickingField ? 'Set a field' : `Set ${label}`}
+            </DialogTitle>
             <DialogDescription>
               {descriptionParts.join('. ')}.
             </DialogDescription>
           </DialogHeader>
-          {isFamily ? (
+          {pickingField ? (
+            <div className="grid gap-2">
+              <Label htmlFor="bulk-fill-field-search">Field</Label>
+              <Input
+                id="bulk-fill-field-search"
+                value={fieldQuery}
+                onChange={(event) => setFieldQuery(event.target.value)}
+                placeholder="Search fields"
+                className="text-base md:text-sm"
+                autoFocus
+              />
+              <div className="max-h-[50dvh] overflow-y-auto rounded-md border">
+                {visibleTargets.length === 0 ? (
+                  <p className="px-3 py-4 text-sm text-muted-foreground">
+                    No matching field
+                  </p>
+                ) : (
+                  visibleTargets.map((target) => (
+                    <button
+                      key={target.col}
+                      type="button"
+                      className="flex h-11 w-full items-center border-b px-3 text-left text-sm last:border-b-0 hover:bg-accent"
+                      onClick={() => onPick?.(target.col, target.label)}
+                    >
+                      {target.label}
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+          ) : null}
+          {!pickingField && onChangeField ? (
+            <Button
+              type="button"
+              variant="link"
+              className="h-11 justify-start px-0 md:h-auto"
+              onClick={onChangeField}
+            >
+              Change field
+            </Button>
+          ) : null}
+          {!pickingField && isFamily ? (
             <div className="grid gap-2">
               <p className="text-sm font-medium">New value</p>
               <VirtualSelect
@@ -124,7 +186,7 @@ export const InventoryBulkFillDialog: FC<InventoryBulkFillDialogProps> = ({
               />
             </div>
           ) : null}
-          {isBool ? (
+          {!pickingField && isBool ? (
             <div className="grid gap-2">
               <p className="text-sm font-medium">New value</p>
               <div className="flex gap-2">
@@ -158,7 +220,7 @@ export const InventoryBulkFillDialog: FC<InventoryBulkFillDialogProps> = ({
               </p>
             </div>
           ) : null}
-          {!isFamily && !isBool ? (
+          {!pickingField && !isFamily && !isBool ? (
             <div className="grid gap-2">
               <Label htmlFor="bulk-fill-value">New value</Label>
               <Input
@@ -169,6 +231,7 @@ export const InventoryBulkFillDialog: FC<InventoryBulkFillDialogProps> = ({
                   setError('');
                 }}
                 autoFocus
+                className="text-base md:text-sm"
                 inputMode={
                   col === 'price' ||
                   col === 'listPosition' ||
@@ -198,12 +261,14 @@ export const InventoryBulkFillDialog: FC<InventoryBulkFillDialogProps> = ({
             >
               Cancel
             </Button>
-            <Button
-              type="submit"
-              disabled={rowCount === 0 || (needsExplicitChoice && !hasChoice)}
-            >
-              Apply to {rowCount}
-            </Button>
+            {pickingField ? null : (
+              <Button
+                type="submit"
+                disabled={rowCount === 0 || (needsExplicitChoice && !hasChoice)}
+              >
+                Apply to {rowCount}
+              </Button>
+            )}
           </DialogFooter>
         </form>
       </DialogContent>

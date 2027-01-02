@@ -136,6 +136,50 @@ export const buildInventoryBulkEditCols = (options: {
   return cols;
 };
 
+export interface InventoryBulkFillTarget {
+  col: InventoryBulkEditCol;
+  label: string;
+}
+
+/** fillable columns currently on screen, including Family which Tab skips */
+export const listInventoryBulkFillTargets = (options: {
+  showListPosition: boolean;
+  showFamily: boolean;
+  showDescription: boolean;
+  showDescriptionUrdu: boolean;
+  priceLists: ReadonlyArray<{ id: number; name: string }>;
+  attributes: ReadonlyArray<{
+    key: string;
+    label: string;
+    unit?: string | null;
+  }>;
+}): InventoryBulkFillTarget[] => {
+  const targets: InventoryBulkFillTarget[] = [];
+  if (options.showListPosition) {
+    targets.push({ col: 'listPosition', label: 'List #' });
+  }
+  if (options.showFamily) {
+    targets.push({ col: 'parentId', label: 'Family' });
+  }
+  if (options.showDescription) {
+    targets.push({ col: 'description', label: 'Description' });
+  }
+  if (options.showDescriptionUrdu) {
+    targets.push({ col: 'descriptionUrdu', label: 'Description (Urdu)' });
+  }
+  targets.push({ col: 'price', label: 'Price' });
+  options.priceLists.forEach((list) => {
+    targets.push({ col: priceListCol(list.id), label: list.name });
+  });
+  options.attributes.forEach((def) => {
+    targets.push({
+      col: attributeCol(def.key),
+      label: def.unit ? `${def.label} (${def.unit})` : def.label,
+    });
+  });
+  return targets;
+};
+
 export const formatListPositionDisplay = (
   value: number | null | undefined,
 ): string => (value == null ? '' : String(value));

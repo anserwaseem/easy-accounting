@@ -14,6 +14,7 @@ import {
   priceListIdOfCol,
   parseListPriceInput,
   buildInventoryBulkEditCols,
+  listInventoryBulkFillTargets,
   attributeCol,
   attributeKeyOfCol,
   validateBulkFillValue,
@@ -518,6 +519,27 @@ describe('attribute columns', () => {
     expect(summary.hasAttributeChanges).toBe(true);
     expect(summary.rows[0].attributeChanges).toEqual([
       { key: 'binding', label: 'Binding', from: 'Hardcover', to: 'Flexi' },
+    ]);
+  });
+});
+
+describe('listInventoryBulkFillTargets', () => {
+  it('lists visible fillable columns, including Family', () => {
+    expect(
+      listInventoryBulkFillTargets({
+        showListPosition: true,
+        showFamily: true,
+        showDescription: false,
+        showDescriptionUrdu: false,
+        priceLists: [{ id: 3, name: 'Retail' }],
+        attributes: [{ key: 'pages', label: 'Pages', unit: undefined }],
+      }),
+    ).toEqual([
+      { col: 'listPosition', label: 'List #' },
+      { col: 'parentId', label: 'Family' },
+      { col: 'price', label: 'Price' },
+      { col: 'list:3', label: 'Retail' },
+      { col: 'attr:pages', label: 'Pages' },
     ]);
   });
 });
