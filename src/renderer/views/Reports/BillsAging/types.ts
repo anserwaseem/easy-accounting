@@ -13,6 +13,9 @@ export interface BillItem {
   /** posted invoice, when this bill came from one */
   invoiceId?: number;
   billDate: string;
+  /** spoken payment promise copied from the sale invoice */
+  paymentPromiseCount?: number | null;
+  paymentPromiseUnit?: 'day' | 'week' | 'month' | null;
   /** tier-level amounts when split invoices are collapsed in Combined mode */
   tierBreakdown?: string;
   /** source discounts used by the discount filter for collapsed invoices */
@@ -97,6 +100,8 @@ export interface BillsAgingRow {
   headNameUrdu?: string | null;
   billNumber: string;
   billDate: string;
+  paymentPromiseCount?: number | null;
+  paymentPromiseUnit?: 'day' | 'week' | 'month' | null;
   billPercentage: number | string;
   tierBreakdown?: string;
   balance: number;

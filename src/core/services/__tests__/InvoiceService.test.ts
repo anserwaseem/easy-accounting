@@ -901,6 +901,126 @@ describe('core InvoiceService', () => {
     const cancelled = await core.invoices.getInvoice(returnId);
     expect(cancelled.isReturned).toBe(true);
   });
+
+  it('sale: stores, edits, and clears an optional payment promise', async () => {
+    const acc = await seedBaseAccounts();
+    const inv = await seedInventoryAndTypes();
+    const items: InvoiceItem[] = [
+      {
+        id: 1,
+        inventoryId: inv.primaryItemId,
+        quantity: 1,
+        discount: 0,
+        price: 101,
+        discountedPrice: 101,
+      },
+    ];
+    const invoice: Invoice = {
+      id: -1,
+      invoiceType: 'Sale' as InvoiceType,
+      date: new Date('2026-03-01T12:00:00.000Z').toISOString(),
+      invoiceNumber: 9301,
+      extraDiscount: 0,
+      totalAmount: 101,
+      biltyNumber: '',
+      cartons: 0,
+      paymentPromiseCount: 3,
+      paymentPromiseUnit: 'month',
+      accountMapping: {
+        singleAccountId: acc.primaryPartyId,
+        multipleAccountIds: [],
+      },
+      invoiceItems: items,
+    };
+
+    const { invoiceId } = await core.invoices.insertInvoice(
+      'Sale' as InvoiceType,
+      invoice,
+    );
+    const saved = await core.invoices.getInvoice(invoiceId);
+    expect(saved.paymentPromiseCount).toBe(3);
+    expect(saved.paymentPromiseUnit).toBe('month');
+
+    const journalId = (
+      db
+        .prepare(`SELECT id FROM journal WHERE invoiceId = ?`)
+        .get(invoiceId) as { id: number }
+    ).id;
+    const summaries = await core.journal.getJournalNarrationSummariesByIds([
+      journalId,
+    ]);
+    expect(summaries[journalId].paymentPromiseCount).toBe(3);
+    expect(summaries[journalId].paymentPromiseUnit).toBe('month');
+
+    await core.invoices.updateInvoice('Sale' as InvoiceType, invoiceId, {
+      ...invoice,
+      paymentPromiseCount: 2,
+      paymentPromiseUnit: 'week',
+    });
+    const edited = await core.invoices.getInvoice(invoiceId);
+    expect(edited.paymentPromiseCount).toBe(2);
+    expect(edited.paymentPromiseUnit).toBe('week');
+
+    await core.invoices.updateInvoice('Sale' as InvoiceType, invoiceId, {
+      ...invoice,
+      paymentPromiseCount: undefined,
+      paymentPromiseUnit: undefined,
+    });
+    const cleared = await core.invoices.getInvoice(invoiceId);
+    expect(cleared.paymentPromiseCount ?? null).toBeNull();
+    expect(cleared.paymentPromiseUnit ?? null).toBeNull();
+  });
+
+  it('purchase and quotation ignore a payment promise', async () => {
+    const acc = await seedBaseAccounts();
+    const inv = await seedInventoryAndTypes();
+    const items: InvoiceItem[] = [
+      {
+        id: 1,
+        inventoryId: inv.primaryItemId,
+        quantity: 1,
+        discount: 0,
+        price: 50,
+        discountedPrice: 50,
+      },
+    ];
+    const purchase: Invoice = {
+      id: -1,
+      invoiceType: 'Purchase' as InvoiceType,
+      date: new Date('2026-03-02T12:00:00.000Z').toISOString(),
+      invoiceNumber: 9302,
+      extraDiscount: 0,
+      totalAmount: 50,
+      biltyNumber: '',
+      cartons: 0,
+      paymentPromiseCount: 3,
+      paymentPromiseUnit: 'month',
+      accountMapping: {
+        singleAccountId: acc.primaryPartyId,
+        multipleAccountIds: [],
+      },
+      invoiceItems: items,
+    };
+    const { invoiceId: purchaseId } = await core.invoices.insertInvoice(
+      'Purchase' as InvoiceType,
+      purchase,
+    );
+    const purchaseView = await core.invoices.getInvoice(purchaseId);
+    expect(purchaseView.paymentPromiseCount ?? null).toBeNull();
+
+    const quotation: Invoice = {
+      ...purchase,
+      invoiceType: 'Sale' as InvoiceType,
+      invoiceNumber: -1,
+    };
+    const { invoiceId: quotationId } =
+      await core.invoices.insertQuotationInvoice(
+        'Sale' as InvoiceType,
+        quotation,
+      );
+    const quotationView = await core.invoices.getInvoice(quotationId);
+    expect(quotationView.paymentPromiseCount ?? null).toBeNull();
+  });
 });
 
 describe('core InvoiceService sale quotations', () => {

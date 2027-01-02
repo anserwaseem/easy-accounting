@@ -724,6 +724,55 @@ describe('NewInvoice schema', () => {
   });
 });
 
+describe('payment promise', () => {
+  const schema = buildNewInvoiceFormSchema({
+    invoiceType: InvoiceType.Sale,
+    inventory: [inv({ id: 10, quantity: 10 })],
+    getUseSingleAccount: () => true,
+    getSplitByItemType: () => false,
+  });
+
+  const base = {
+    id: -1,
+    date: new Date().toISOString(),
+    invoiceNumber: 1,
+    extraDiscount: 0,
+    extraDiscountAccountId: undefined,
+    totalAmount: 100,
+    invoiceType: InvoiceType.Sale,
+    biltyNumber: '',
+    cartons: 0,
+    accountMapping: { singleAccountId: 123, multipleAccountIds: [] },
+    invoiceItems: [
+      {
+        id: 1,
+        inventoryId: 10,
+        quantity: 1,
+        discount: 0,
+        price: 100,
+        discountedPrice: 100,
+      },
+    ],
+  };
+
+  it('allows a blank promise and rejects a count without a unit', () => {
+    expect(schema.safeParse(base).success).toBe(true);
+    expect(
+      schema.safeParse({
+        ...base,
+        paymentPromiseCount: 3,
+        paymentPromiseUnit: 'month',
+      }).success,
+    ).toBe(true);
+    expect(
+      schema.safeParse({
+        ...base,
+        paymentPromiseCount: 3,
+      }).success,
+    ).toBe(false);
+  });
+});
+
 describe('getDefaultFormValues', () => {
   it('returns sale-shaped defaults with empty items and unset account ids', () => {
     const v = getDefaultFormValues(InvoiceType.Sale);

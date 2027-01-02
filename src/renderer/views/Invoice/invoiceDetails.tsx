@@ -58,6 +58,7 @@ import { ADVANCED_CAPABILITIES } from '@/core/advancedCapabilities';
 import { formatDisplayDateTime, formatDisplayDate } from '@/lib/displayDate';
 import { toLocalNoonIsoString } from '@/renderer/lib/localDate';
 import { DateCell } from '@/renderer/components/common/DateCell';
+import { formatPaymentPromiseDue } from '@/lib/paymentPromise';
 
 interface InvoiceDetailsProps {
   invoiceType: InvoiceType;
@@ -661,9 +662,25 @@ export const InvoiceDetails: React.FC<InvoiceDetailsProps> = ({
               <p className="font-medium text-md w-[110px] sm:w-[160px]">
                 Date:
               </p>
-              <p>
-                <DateCell value={invoice?.date} />
-              </p>
+              <div>
+                <p>
+                  <DateCell value={invoice?.date} />
+                </p>
+                {invoiceType === InvoiceType.Sale &&
+                !invoice?.isQuotation &&
+                !invoice?.isSaleReturn &&
+                formatPaymentPromiseDue(
+                  invoice?.paymentPromiseCount,
+                  invoice?.paymentPromiseUnit,
+                ) ? (
+                  <p className="text-sm text-muted-foreground">
+                    {formatPaymentPromiseDue(
+                      invoice?.paymentPromiseCount,
+                      invoice?.paymentPromiseUnit,
+                    )}
+                  </p>
+                ) : null}
+              </div>
             </div>
             {invoice?.isReturned && invoice.returnedAt ? (
               <div className="flex gap-4 sm:gap-8">

@@ -324,6 +324,9 @@ export type JournalNarrationSummary = {
   discountPercentage?: number | string;
   /** invoice this journal was posted from, when the bill has one */
   invoiceId?: number | null;
+  /** sale invoice payment promise, when the bill recorded one */
+  paymentPromiseCount?: number | null;
+  paymentPromiseUnit?: 'day' | 'week' | 'month' | null;
 };
 
 export type HasMiniView = {
@@ -635,6 +638,9 @@ export type Invoice = Prettify<
     shippingAccountId?: number;
     biltyNumber?: string; // will be provided by UI
     cartons?: number; // will be provided by UI
+    /** sale order only: how many days/weeks/months they said they would pay in */
+    paymentPromiseCount?: number | null;
+    paymentPromiseUnit?: 'day' | 'week' | 'month' | null;
     totalAmount?: number; // will be calculated at service layer
     invoiceNumber?: number; // only given from UI for the first time => user input
     invoiceType?: InvoiceType;

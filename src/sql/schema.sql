@@ -217,6 +217,8 @@ CREATE TABLE IF NOT EXISTS "invoices" ( -- "002 migration"
     -- "shippingAccountId" INTEGER REFERENCES "account"("id"), -- "045 migration"
     -- "isSaleReturn" BOOLEAN NOT NULL DEFAULT 0, -- "052 migration"
     -- "sourceInvoiceId" INTEGER REFERENCES "invoices"("id"), -- "052 migration"
+    -- "paymentPromiseCount" INTEGER, -- "067 migration"
+    -- "paymentPromiseUnit" TEXT, -- "067 migration"
 
     UNIQUE("invoiceNumber", "invoiceType"),
     FOREIGN KEY ("accountId") REFERENCES "account"("id")

@@ -9,7 +9,7 @@ import {
 } from 'renderer/shad/ui/table';
 import { getFormattedCurrencyInt, getFixedNumber } from 'renderer/lib/utils';
 import { formatJournalDiscountLabel } from '@/lib/journalDiscountLabel';
-import { DateCell } from '@/renderer/components/common/DateCell';
+import { BillDateWithDue } from './BillDateWithDue';
 import type { BillsAging, BillsAgingRow } from './types';
 import {
   agingStatusText,
@@ -64,6 +64,8 @@ export const buildBillsAgingRows = (
         ...accountFields,
         billNumber: localizedAgingBillNumber(bill.billNumber, language),
         billDate: bill.billDate,
+        paymentPromiseCount: bill.paymentPromiseCount,
+        paymentPromiseUnit: bill.paymentPromiseUnit,
         billPercentage: bill.billPercentage,
         tierBreakdown: bill.tierBreakdown,
         balance: bill.finalBalance,
@@ -242,7 +244,12 @@ export const BillsAgingPrintTable: FC<BillsAgingPrintTableProps> = React.memo(
                     {row.billDate === '-' ? (
                       '-'
                     ) : (
-                      <DateCell value={row.billDate} language={language} />
+                      <BillDateWithDue
+                        billDate={row.billDate}
+                        paymentPromiseCount={row.paymentPromiseCount}
+                        paymentPromiseUnit={row.paymentPromiseUnit}
+                        language={language}
+                      />
                     )}
                   </TableCell>
                 )}
